@@ -18,7 +18,21 @@ const PORT = 3000;
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
-app.use(express.static('public'));
+
+// Serve static files: prefer client/dist (React build), fallback to public/ (legacy)
+const clientDist = path.join(__dirname, 'client', 'dist');
+const publicDir = path.join(__dirname, 'public');
+const hasClientBuild = fs.existsSync(path.join(clientDist, 'index.html'));
+
+if (hasClientBuild) {
+  app.use(express.static(clientDist));
+  // Uploads still served from public/uploads for compatibility
+  app.use('/uploads', express.static(path.join(publicDir, 'uploads')));
+  console.log('📦 Serving React client from client/dist');
+} else {
+  app.use(express.static(publicDir));
+  console.log('📦 Serving legacy public/ (run `npm run build` in client/ for React)');
+}
 
 // Mock data for system places (read-only)
 const systemPlaces = [
@@ -374,6 +388,15 @@ app.get('/api/moderator/places', moderatorMiddleware, (req, res) => {
   res.json(places.map(formatUserPlace));
 });
 
+app.get('/api/moderator/places/:id', moderatorMiddleware, (req, res) => {
+  const dbId = parseInt(req.params.id.replace('user-', ''));
+  const place = userPlacesDb.findById(dbId);
+  if (!place) {
+    return res.status(404).json({ error: 'Метка не найдена' });
+  }
+  res.json(formatUserPlace(place));
+});
+
 app.put('/api/moderator/places/:id', moderatorMiddleware, (req, res) => {
   try {
     const dbId = parseInt(req.params.id.replace('user-', ''));
@@ -460,6 +483,38 @@ app.put('/api/admin/users/:id/role', adminMiddleware, (req, res) => {
   res.json({ success: true });
 });
 
+// Update user (for react-admin Edit)
+app.put('/api/admin/users/:id', adminMiddleware, (req, res) => {
+  try {
+    const { name, email, role } = req.body;
+    if (!name || !email || !role) {
+      return res.status(400).json({ error: 'Обязательные поля: name, email, role' });
+    }
+    if (!['user', 'moderator', 'admin'].includes(role)) {
+      return res.status(400).json({ error: 'Недопустимая роль' });
+    }
+
+    // Check if email is already taken by another user
+    const existing = db.prepare('SELECT id FROM users WHERE email = ? AND id != ?').get(email, req.params.id);
+    if (existing) {
+      return res.status(400).json({ error: 'Email уже используется' });
+    }
+
+    const stmt = db.prepare('UPDATE users SET name = ?, email = ?, role = ? WHERE id = ?');
+    const result = stmt.run(name, email, role, req.params.id);
+
+    if (result.changes === 0) {
+      return res.status(404).json({ error: 'Пользователь не найден' });
+    }
+
+    const user = db.prepare('SELECT id, email, name, role, created_at FROM users WHERE id = ?').get(req.params.id);
+    res.json(user);
+  } catch (error) {
+    console.error('Update user error:', error);
+    res.status(500).json({ error: 'Ошибка обновления пользователя' });
+  }
+});
+
 // Favorites API
 app.post('/api/favorites', authMiddleware, (req, res) => {
   try {
@@ -528,8 +583,22 @@ app.post('/api/upload', authMiddleware, (req, res) => {
 
 // Serve main page
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  if (hasClientBuild) {
+    res.sendFile(path.join(clientDist, 'index.html'));
+  } else {
+    res.sendFile(path.join(publicDir, 'index.html'));
+  }
 });
+
+// SPA fallback: all non-API routes serve index.html (React Router)
+if (hasClientBuild) {
+  app.get('*', (req, res) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
+      return res.status(404).json({ error: 'Not found' });
+    }
+    res.sendFile(path.join(clientDist, 'index.html'));
+  });
+}
 
 app.listen(PORT, () => {
   console.log(`🏛️  Cultural Chelyabinsk server running at http://localhost:${PORT}`);
