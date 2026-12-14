@@ -20,9 +20,6 @@
     "better-sqlite3": "^13.2.0",
     "cookie-parser": "^1.4.7",
     "express": "^4.18.2",
-    "jsonwebtoken": "^9.0.3",
-    "ra-data-simple-rest": "^5.15.8",
-    "ra-i18n-polyglot": "^5.15.8",
-    "react-admin": "^5.15.8"
+    "jsonwebtoken": "^9.0.3"
   }
 }

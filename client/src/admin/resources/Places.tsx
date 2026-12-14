@@ -1,99 +1,110 @@
 import {
-  List,
-  Datagrid,
-  TextField,
+  BooleanField,
   DateField,
+  Datagrid,
   Edit,
+  FunctionField,
+  List,
+  NumberInput,
+  SelectInput,
   Show,
   SimpleForm,
+  SimpleShowLayout,
+  TextField,
   TextInput,
-  SelectInput,
-  BooleanInput,
   required,
 } from 'react-admin';
+import { PlaceCardBody } from './PlaceCard';
+import { PlaceShowActions } from './PlaceActions';
 
+const categoryNames: Record<string, string> = {
+  theatre: 'Театр',
+  family: 'Семья',
+  walk: 'Прогулка',
+  museum: 'Музей',
+  park: 'Парк',
+  restaurant: 'Кафе/Ресторан',
+  other: 'Другое',
+};
+const categoryChoices = Object.entries(categoryNames).map(([id, name]) => ({ id, name }));
+
+const statusNames: Record<string, string> = {
+  pending: 'На проверке',
+  approved: 'Одобрена',
+  rejected: 'Отклонена',
+};
+const statusChoices = Object.entries(statusNames).map(([id, name]) => ({ id, name }));
+
+const publicChoices = [
+  { id: 'true', name: 'Публичная' },
+  { id: 'false', name: 'Приватная' },
+];
+
+const categoryOf = (r: { category?: string }) => categoryNames[r.category || ''] || r.category || '—';
+const statusOf = (r: { status?: string }) => statusNames[r.status || ''] || r.status || '—';
+const authorOf = (r: { authorName?: string; authorEmail?: string }) =>
+  r.authorName ? `${r.authorName} (${r.authorEmail})` : r.authorEmail || '—';
+
+// react-admin filters send strings; the dataProvider maps them to query params
 const placeFilters = [
-  <TextInput key="search" source="q" alwaysOn placeholder="Поиск по названию или адресу" />,
-  <SelectInput
-    key="category"
-    source="category"
-    choices={[
-      { id: 'theatre', name: 'Театр' },
-      { id: 'family', name: 'Семья' },
-      { id: 'walk', name: 'Прогулка' },
-      { id: 'museum', name: 'Музей' },
-      { id: 'park', name: 'Парк' },
-      { id: 'restaurant', name: 'Кафе/Ресторан' },
-      { id: 'other', name: 'Другое' },
-    ]}
-    alwaysOn
-  />,
-  <SelectInput
-    key="isPublic"
-    source="isPublic"
-    choices={[
-      { id: 'true', name: 'Публичная' },
-      { id: 'false', name: 'Приватная' },
-    ]}
-    alwaysOn
-  />,
+  <TextInput key="title" source="title" label="Поиск" alwaysOn placeholder="Название, адрес или автор" />,
+  <SelectInput key="category" source="category" label="Категория" choices={categoryChoices} alwaysOn emptyText="Все категории" />,
+  <SelectInput key="status" source="status" label="Статус" choices={statusChoices} alwaysOn emptyText="Все статусы" />,
+  <SelectInput key="isPublic" source="isPublic" label="Видимость" choices={publicChoices} alwaysOn emptyText="Публичные и приватные" />,
 ];
 
 export const PlaceList = () => (
-  <List filters={placeFilters} sort={{ field: 'created_at', order: 'DESC' }}>
-    <Datagrid rowClick="edit">
-      <TextField source="id" />
-      <TextField source="title" />
-      <TextField source="shortTitle" />
-      <TextField source="address" />
-      <TextField source="category" />
-      <TextField source="isPublic" />
-      <DateField source="created_at" />
+  <List
+    filters={placeFilters}
+    sort={{ field: 'created_at', order: 'DESC' }}
+    perPage={25}
+    exporter={false}
+  >
+    <Datagrid rowClick="edit" bulkActionButtons={false}>
+      <TextField source="title" label="Название" sortable={false} />
+      <TextField source="address" label="Адрес" sortable={false} />
+      <FunctionField label="Категория" sortable={false} render={categoryOf} />
+      <FunctionField label="Автор" sortable={false} render={authorOf} />
+      <FunctionField
+        label="Видимость"
+        sortable={false}
+        render={(r: { isPublic?: boolean }) => (r.isPublic ? 'Публичная' : 'Приватная')}
+      />
+      <FunctionField label="Статус" sortable={false} render={statusOf} />
+      <DateField source="createdAt" label="Создана" showTime sortable={false} />
+      <DateField source="moderatedAt" label="Проверена" showTime sortable={false} />
     </Datagrid>
   </List>
 );
 
 export const PlaceEdit = () => (
-  <Edit>
-    <SimpleForm>
-      <TextInput source="title" validate={required()} />
-      <TextInput source="shortTitle" validate={required()} />
-      <TextInput source="address" validate={required()} />
-      <TextInput source="lat" validate={required()} />
-      <TextInput source="lon" validate={required()} />
+  <Edit redirect="list">
+    <SimpleForm warnWhenUnsavedChanges>
+      <TextInput source="title" label="Название" validate={required()} fullWidth />
+      <TextInput source="shortTitle" label="Короткое название (для карточки)" validate={required()} fullWidth />
+      <TextInput source="address" label="Адрес" validate={required()} fullWidth />
+      <NumberInput source="lat" label="Широта" validate={required()} step={0.000001} />
+      <NumberInput source="lon" label="Долгота" validate={required()} step={0.000001} />
+      <SelectInput source="category" label="Категория" choices={categoryChoices} validate={required()} />
+      <TextInput source="descriptionToday" label="Описание — «Сегодня»" multiline fullWidth rows={3} />
+      <TextInput source="descriptionHistory" label="Описание — «Что было раньше»" multiline fullWidth rows={3} />
+      <SelectInput source="isPublic" label="Видимость" choices={publicChoices} />
       <SelectInput
-        source="category"
-        choices={[
-          { id: 'theatre', name: 'Театр' },
-          { id: 'family', name: 'Семья' },
-          { id: 'walk', name: 'Прогулка' },
-          { id: 'museum', name: 'Музей' },
-          { id: 'park', name: 'Парк' },
-          { id: 'restaurant', name: 'Кафе/Ресторан' },
-          { id: 'other', name: 'Другое' },
-        ]}
-        validate={required()}
+        source="status"
+        label="Статус модерации"
+        choices={statusChoices}
+        helperText="Смена статуса не отправляет метку на повторную проверку"
       />
-      <TextInput source="descriptionToday" multiline />
-      <TextInput source="descriptionHistory" multiline />
-      <BooleanInput source="isPublic" />
+      <TextInput source="rejectReason" label="Причина отклонения" fullWidth helperText="Видна автору метки" />
+      <TextInput source="authorEmail" label="Автор" disabled helperText="Автор — владелец метки на сайте" />
     </SimpleForm>
   </Edit>
 );
 
 export const PlaceShow = () => (
-  <Show>
-    <SimpleForm>
-      <TextField source="title" />
-      <TextField source="shortTitle" />
-      <TextField source="address" />
-      <TextField source="lat" />
-      <TextField source="lon" />
-      <TextField source="category" />
-      <TextField source="descriptionToday" />
-      <TextField source="descriptionHistory" />
-      <TextField source="isPublic" />
-      <DateField source="created_at" />
-    </SimpleForm>
+  <Show actions={<PlaceShowActions />}>
+    <SimpleShowLayout>
+      <PlaceCardBody />
+    </SimpleShowLayout>
   </Show>
 );

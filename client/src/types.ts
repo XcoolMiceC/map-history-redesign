@@ -42,6 +42,8 @@ export interface Place {
   today?: LayerData;
   history?: LayerData;
   isPublic?: boolean;
+  status?: 'pending' | 'approved' | 'rejected';
+  rejectReason?: string | null;
   images?: PlaceImages;
   userId?: number;
   createdAt?: string;

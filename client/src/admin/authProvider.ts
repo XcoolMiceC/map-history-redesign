@@ -8,7 +8,9 @@ export const authProvider: AuthProvider = {
     if (!result.ok) {
       throw new Error((result.data as { error?: string }).error || 'Ошибка входа');
     }
-    const user = (result.data as { user?: { role?: string } }).user;
+    // /api/auth/login не возвращает роль — берём её из /api/auth/me
+    const me = await api.auth.me();
+    const user = me.ok ? me.data.user : null;
     if (!user || (user.role !== 'admin' && user.role !== 'moderator')) {
       await api.auth.logout();
       throw new Error('Недостаточно прав для доступа к админке');

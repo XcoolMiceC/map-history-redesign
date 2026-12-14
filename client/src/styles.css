@@ -295,7 +295,9 @@ html, body {
   gap: 16px;
   flex-shrink: 0;
   z-index: 20;
-  overflow-y: auto;
+  /* The sidebar itself stays put; only the place list scrolls */
+  overflow: hidden;
+  min-height: 0;
 }
 
 .search-box {
@@ -385,6 +387,25 @@ html, body {
   flex-direction: column;
   gap: 8px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* room for the scrollbar so it doesn't overlap the cards */
+  padding-right: 4px;
+  margin-right: -4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-soft) transparent;
+}
+
+.place-list > .place-item {
+  flex-shrink: 0;
+}
+
+.search-box,
+.filter-row,
+.section-label,
+.route-teaser {
+  flex-shrink: 0;
 }
 
 .place-item {

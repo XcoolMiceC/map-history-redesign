@@ -6,3 +6,6 @@ test-coordinates.html
 cultural-chelyabinsk.html
 reference.html
 *.md
+uploads/
+client/dist/
+cookies*.txt

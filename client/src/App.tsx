@@ -218,7 +218,7 @@ function Shell() {
   const isMap = location.pathname === '/';
 
   return (
-    <>
+    <div className="app-shell">
       <Topbar />
       <Routes>
         <Route path="/" element={<MapPage />} />
@@ -227,6 +227,6 @@ function Shell() {
         <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/my-places" element={<MyPlacesPage />} />
       </Routes>
-    </>
+    </div>
   );
 }
