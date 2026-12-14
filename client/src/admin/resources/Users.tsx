@@ -1,44 +1,64 @@
 import {
-  List,
-  Datagrid,
-  TextField,
-  EmailField,
   DateField,
+  Datagrid,
   Edit,
-  SimpleForm,
+  FunctionField,
+  List,
   SelectInput,
+  SimpleForm,
+  TextField,
   TextInput,
   required,
 } from 'react-admin';
 
+const roleNames: Record<string, string> = {
+  user: 'Пользователь',
+  moderator: 'Модератор',
+  admin: 'Администратор',
+};
+
+const roleChoices = Object.entries(roleNames).map(([id, name]) => ({ id, name }));
+
+// react-admin filters send strings; dataProvider maps them to query params
 const userFilters = [
-  <TextInput key="search" source="q" alwaysOn placeholder="Поиск по email или имени" />,
+  <TextInput key="search" source="search" alwaysOn placeholder="Имя или email" />,
+  <SelectInput
+    key="role"
+    source="role"
+    label="Роль"
+    choices={roleChoices}
+    alwaysOn
+    emptyText="Все роли"
+  />,
 ];
 
 export const UserList = () => (
-  <List filters={userFilters} sort={{ field: 'created_at', order: 'DESC' }}>
+  <List
+    filters={userFilters}
+    sort={{ field: 'created_at', order: 'DESC' }}
+    perPage={25}
+    exporter={false}
+  >
     <Datagrid rowClick="edit">
-      <TextField source="id" />
-      <TextField source="name" />
-      <EmailField source="email" />
-      <TextField source="role" />
-      <DateField source="created_at" />
+      <TextField source="id" label="ID" />
+      <TextField source="name" label="Имя" />
+      <TextField source="email" label="Email" />
+      <FunctionField
+        label="Роль"
+        sortable={false}
+        render={(r: { role?: string }) => roleNames[r.role || ''] || r.role}
+      />
+      <DateField source="created_at" label="Дата регистрации" showTime />
     </Datagrid>
   </List>
 );
 
-const roleChoices = [
-  { id: 'user', name: 'Пользователь' },
-  { id: 'moderator', name: 'Модератор' },
-  { id: 'admin', name: 'Администратор' },
-];
-
 export const UserEdit = () => (
-  <Edit>
-    <SimpleForm>
-      <TextInput source="name" validate={required()} />
-      <TextInput source="email" validate={required()} />
-      <SelectInput source="role" choices={roleChoices} validate={required()} />
+  <Edit redirect="list">
+    <SimpleForm warnWhenUnsavedChanges>
+      <TextInput source="name" label="Имя" validate={required()} fullWidth />
+      <TextInput source="email" label="Email" type="email" validate={required()} fullWidth />
+      <SelectInput source="role" label="Роль" choices={roleChoices} validate={required()} />
     </SimpleForm>
   </Edit>
 );

@@ -65,6 +65,23 @@ if (!placeColumns.includes('image_history')) {
   db.exec('ALTER TABLE user_places ADD COLUMN image_history TEXT');
 }
 
+// Migration: moderation columns (idempotent).
+// Existing places are considered already approved (DEFAULT 'approved');
+// new places are inserted with an explicit status.
+if (!placeColumns.includes('status')) {
+  db.exec("ALTER TABLE user_places ADD COLUMN status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending', 'approved', 'rejected'))");
+}
+if (!placeColumns.includes('reject_reason')) {
+  db.exec('ALTER TABLE user_places ADD COLUMN reject_reason TEXT');
+}
+if (!placeColumns.includes('moderated_at')) {
+  db.exec('ALTER TABLE user_places ADD COLUMN moderated_at DATETIME');
+}
+db.exec('CREATE INDEX IF NOT EXISTS idx_user_places_status ON user_places(status)');
+
+// Every new or edited place goes to the moderation queue before it shows on the map
+export const statusForSubmission = () => 'pending';
+
 // User operations
 export const userDb = {
   create: (email, password, name) => {
@@ -100,8 +117,8 @@ export const userPlacesDb = {
   create: (userId, placeData) => {
     const stmt = db.prepare(`
       INSERT INTO user_places
-      (user_id, title, short_title, address, lat, lon, category, description_today, description_history, is_public, image_today, image_history)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (user_id, title, short_title, address, lat, lon, category, description_today, description_history, is_public, image_today, image_history, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     return stmt.run(
       userId,
@@ -115,17 +132,23 @@ export const userPlacesDb = {
       placeData.descriptionHistory,
       placeData.isPublic ? 1 : 0,
       placeData.imageToday ?? null,
-      placeData.imageHistory ?? null
+      placeData.imageHistory ?? null,
+      placeData.status ?? statusForSubmission()
     );
   },
 
+  // placeData.status: pass a value to change the moderation status
+  // (e.g. send an edited place back to the queue), or omit to keep it.
   update: (id, userId, placeData) => {
     const stmt = db.prepare(`
       UPDATE user_places
       SET title = ?, short_title = ?, address = ?, lat = ?, lon = ?,
           category = ?, description_today = ?, description_history = ?,
           is_public = ?, image_today = COALESCE(?, image_today),
-          image_history = COALESCE(?, image_history), updated_at = CURRENT_TIMESTAMP
+          image_history = COALESCE(?, image_history),
+          status = COALESCE(?, status),
+          reject_reason = CASE WHEN ? IS NOT NULL THEN NULL ELSE reject_reason END,
+          updated_at = CURRENT_TIMESTAMP
       WHERE id = ? AND user_id = ?
     `);
     return stmt.run(
@@ -140,9 +163,39 @@ export const userPlacesDb = {
       placeData.isPublic ? 1 : 0,
       placeData.imageToday ?? null,
       placeData.imageHistory ?? null,
+      placeData.status ?? null,
+      placeData.status ?? null,
       id,
       userId
     );
+  },
+
+  // Moderation
+  findByIdAny: (id) => {
+    return db.prepare('SELECT * FROM user_places WHERE id = ?').get(id);
+  },
+
+  findAllForModeration: (status = null) => {
+    if (status) {
+      return db.prepare('SELECT * FROM user_places WHERE status = ? ORDER BY created_at DESC').all(status);
+    }
+    return db.prepare('SELECT * FROM user_places ORDER BY created_at DESC').all();
+  },
+
+  findPending: () => {
+    return db.prepare("SELECT * FROM user_places WHERE status = 'pending' ORDER BY created_at ASC").all();
+  },
+
+  setStatus: (id, status, rejectReason = null) => {
+    return db.prepare(`
+      UPDATE user_places
+      SET status = ?, reject_reason = ?, moderated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(status, status === 'rejected' ? rejectReason : null, id);
+  },
+
+  countPending: () => {
+    return db.prepare("SELECT COUNT(*) AS n FROM user_places WHERE status = 'pending'").get().n;
   },
 
   delete: (id, userId) => {
@@ -153,10 +206,10 @@ export const userPlacesDb = {
   findById: (id, userId = null) => {
     let stmt;
     if (userId) {
-      stmt = db.prepare('SELECT * FROM user_places WHERE id = ? AND (user_id = ? OR is_public = 1)');
+      stmt = db.prepare("SELECT * FROM user_places WHERE id = ? AND (user_id = ? OR (is_public = 1 AND status = 'approved'))");
       return stmt.get(id, userId);
     } else {
-      stmt = db.prepare('SELECT * FROM user_places WHERE id = ? AND is_public = 1');
+      stmt = db.prepare("SELECT * FROM user_places WHERE id = ? AND is_public = 1 AND status = 'approved'");
       return stmt.get(id);
     }
   },
@@ -167,7 +220,7 @@ export const userPlacesDb = {
   },
 
   findPublic: () => {
-    const stmt = db.prepare('SELECT * FROM user_places WHERE is_public = 1 ORDER BY created_at DESC');
+    const stmt = db.prepare("SELECT * FROM user_places WHERE is_public = 1 AND status = 'approved' ORDER BY created_at DESC");
     return stmt.all();
   },
 
@@ -175,7 +228,7 @@ export const userPlacesDb = {
     if (userId) {
       const stmt = db.prepare(`
         SELECT * FROM user_places
-        WHERE user_id = ? OR is_public = 1
+        WHERE status = 'approved' AND (user_id = ? OR is_public = 1)
         ORDER BY created_at DESC
       `);
       return stmt.all(userId);

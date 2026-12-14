@@ -1,9 +1,42 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../context';
 import { api, type PlacePayload } from '../api';
 import type { Place } from '../types';
 import { showToast } from '../utils';
 import { YMaps, Map, Placemark } from '@pbe/react-yandex-maps';
+
+const DEFAULT_COORDS: [number, number] = [55.1644, 61.4026];
+
+const ABBREVIATIONS: [RegExp, string][] = [
+  [/^улица\s+/i, 'ул. '],
+  [/\s+улица$/i, ' ул.'],
+  [/^проспект\s+/i, 'пр-т '],
+  [/\s+проспект$/i, ' пр-т'],
+  [/^переулок\s+/i, 'пер. '],
+  [/\s+переулок$/i, ' пер.'],
+  [/^бульвар\s+/i, 'б-р '],
+  [/^площадь\s+/i, 'пл. '],
+  [/\s+площадь$/i, ' пл.'],
+];
+
+// Reverse geocoding via OpenStreetMap Nominatim (no API key needed).
+// Returns a short address like "ул. Кирова, 116", or null if nothing is found.
+async function reverseGeocode(lat: number, lon: number): Promise<string | null> {
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=ru&lat=${lat}&lon=${lon}`;
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  const data = (await res.json()) as {
+    display_name?: string;
+    address?: Record<string, string>;
+  };
+  const a = data.address || {};
+  let street = a.road || a.pedestrian || a.footway || a.square || '';
+  for (const [re, short] of ABBREVIATIONS) street = street.replace(re, short);
+  if (street) return a.house_number ? `${street}, ${a.house_number}` : street;
+  const name = a.amenity || a.building || a.tourism || a.leisure || a.park;
+  if (name) return name;
+  return data.display_name ? data.display_name.split(',').slice(0, 2).join(',').trim() : null;
+}
 
 interface Props {
   open: boolean;
@@ -39,62 +72,75 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
   const [loading, setLoading] = useState(false);
   const [coordsSelected, setCoordsSelected] = useState(false);
   const [mapInstance, setMapInstance] = useState<ymaps.Map | null>(null);
+  // Once the user types the address by hand, auto-fill stops overwriting it
+  const [addressTouched, setAddressTouched] = useState(false);
+  const [geocoding, setGeocoding] = useState(false);
+  const geocodeSeq = useRef(0);
 
-  const isEdit = !!place;
+  // The main map opens the modal with a stub place (id "new") carrying the
+  // clicked coordinates — that is a new place, not an edit.
+  const isEdit = !!place && place.type === 'user' && place.id.startsWith('user-');
+
+  // Stable ref callback: an inline one would be re-invoked on every render
+  const mapRef = useCallback((map: ymaps.Map | null) => setMapInstance(map), []);
+
+  const fillAddress = useCallback(async (latNum: number, lonNum: number, force = false) => {
+    const seq = ++geocodeSeq.current;
+    setGeocoding(true);
+    try {
+      const found = await reverseGeocode(latNum, lonNum);
+      if (seq !== geocodeSeq.current) return; // a newer point was picked meanwhile
+      if (found) {
+        setAddress(found);
+        if (force) setAddressTouched(false);
+      } else if (force) {
+        showToast('Не удалось определить адрес для этой точки');
+      }
+    } catch {
+      if (force) showToast('Сервис адресов недоступен, введите адрес вручную');
+    } finally {
+      if (seq === geocodeSeq.current) setGeocoding(false);
+    }
+  }, []);
+
+  // Pick a point: from a mini-map click or after dragging the marker
+  const pickCoords = useCallback(
+    (coords: number[]) => {
+      setLat(coords[0].toFixed(6));
+      setLon(coords[1].toFixed(6));
+      setCoordsSelected(true);
+      if (!addressTouched) void fillAddress(coords[0], coords[1]);
+    },
+    [addressTouched, fillAddress],
+  );
 
   // Reset form when modal opens
   useEffect(() => {
     if (!open) return;
     setError('');
-    if (place) {
-      setTitle(place.title);
-      setShortTitle(place.shortTitle);
-      setAddress(place.address);
-      setLat(String(place.coords[0]));
-      setLon(String(place.coords[1]));
-      setCategory(place.category);
-      setDescToday(place.today?.desc || '');
-      setDescHistory(place.history?.desc || '');
-      setIsPublic(place.isPublic || false);
-    } else {
-      setTitle('');
-      setShortTitle('');
-      setAddress('');
-      setLat('55.1644');
-      setLon('61.4026');
-      setCategory('');
-      setDescToday('');
-      setDescHistory('');
-      setIsPublic(false);
-    }
-    setCoordsSelected(false);
-  }, [open, place]);
+    const coords = place?.coords ?? DEFAULT_COORDS;
+    setLat(String(coords[0]));
+    setLon(String(coords[1]));
+    setTitle(place?.title || '');
+    setShortTitle(place?.shortTitle || '');
+    setAddress(place?.address || '');
+    setCategory(place?.category || '');
+    setDescToday(place?.today?.desc || '');
+    setDescHistory(place?.history?.desc || '');
+    setIsPublic(place?.isPublic || false);
+    setCoordsSelected(!!place);
+    // Existing address is kept; a new place gets one auto-filled
+    setAddressTouched(!!place?.address);
+    if (place && !isEdit && !place.address) void fillAddress(coords[0], coords[1]);
+  }, [open, place, isEdit, fillAddress]);
 
-  // Map click handler
-  useEffect(() => {
-    if (!mapInstance || !open) return;
-
-    const handler = (e: object | ymaps.IEvent) => {
-      const coords = (e as ymaps.MapEvent).get('coords');
-      setLat(coords[0].toFixed(6));
-      setLon(coords[1].toFixed(6));
-      setCoordsSelected(true);
-      showToast(`✓ Координаты установлены: ${coords[0].toFixed(4)}, ${coords[1].toFixed(4)}`);
-    };
-
-    mapInstance.events.add('click', handler);
-    return () => {
-      mapInstance.events.remove('click', handler);
-    };
-  }, [mapInstance, open]);
-
-  // Center map when lat/lon changes
+  // Center the mini map on the point when it opens or when coords are typed in
   useEffect(() => {
     if (!mapInstance) return;
     const latNum = parseFloat(lat);
     const lonNum = parseFloat(lon);
     if (isNaN(latNum) || isNaN(lonNum)) return;
-    mapInstance.setCenter([latNum, lonNum], 16);
+    mapInstance.setCenter([latNum, lonNum], mapInstance.getZoom() < 15 ? 16 : mapInstance.getZoom());
   }, [lat, lon, mapInstance]);
 
   if (!open) return null;
@@ -167,7 +213,7 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
     setLoading(false);
 
     if (result.ok) {
-      showToast(isEdit ? 'Метка обновлена' : 'Метка добавлена');
+      showToast('Метка отправлена на проверку — она появится на карте после одобрения', 5000);
       onSaved();
     } else {
       setError((result.data as { error?: string }).error || 'Ошибка сохранения');
@@ -187,7 +233,7 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
     }
   };
 
-  const markerCoords: [number, number] = [parseFloat(lat) || 55.1644, parseFloat(lon) || 61.4026];
+  const markerCoords: [number, number] = [parseFloat(lat) || DEFAULT_COORDS[0], parseFloat(lon) || DEFAULT_COORDS[1]];
 
   return (
     <div className="modal-backdrop open" onClick={onClose}>
@@ -203,20 +249,28 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
         </div>
         <p className="modal-sub">
           {coordsSelected
-            ? '✓ Координаты выбраны на карте'
-            : '💡 Кликните на карту, чтобы выбрать координаты, или введите их вручную'}
+            ? '✓ Точка выбрана — можно кликнуть в другом месте или перетащить метку'
+            : '💡 Кликните на карту или перетащите метку, чтобы выбрать место'}
         </p>
 
         {/* Mini map for coordinate selection */}
         <div style={{ height: 200, marginBottom: 16, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--line-soft)' }}>
           <YMaps query={{ apikey: '', lang: 'ru_RU' }}>
             <Map
-              state={{ center: markerCoords, zoom: 14 }}
-              instanceRef={(map) => setMapInstance(map)}
+              defaultState={{ center: markerCoords, zoom: 16 }}
+              instanceRef={mapRef}
+              onClick={(e: ymaps.IEvent) => pickCoords((e as ymaps.MapEvent).get('coords'))}
               width="100%"
               height="100%"
             >
-              <Placemark coordinates={markerCoords} />
+              <Placemark
+                geometry={markerCoords}
+                options={{ draggable: true }}
+                onDragEnd={(e: ymaps.IEvent) => {
+                  const target = e.get('target') as ymaps.Placemark;
+                  pickCoords(target.geometry!.getCoordinates() as number[]);
+                }}
+              />
             </Map>
           </YMaps>
         </div>
@@ -224,7 +278,30 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
         <form className="form-stack" onSubmit={handleSubmit}>
           <input type="text" className="form-field" placeholder="Название места" value={title} onChange={(e) => setTitle(e.target.value)} required />
           <input type="text" className="form-field" placeholder="Короткое название" value={shortTitle} onChange={(e) => setShortTitle(e.target.value)} required />
-          <input type="text" className="form-field" placeholder="Адрес" value={address} onChange={(e) => setAddress(e.target.value)} required />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input
+              type="text"
+              className="form-field"
+              style={{ flex: 1 }}
+              placeholder={geocoding ? 'Определяем адрес…' : 'Адрес (подставится по точке на карте)'}
+              value={address}
+              onChange={(e) => {
+                setAddress(e.target.value);
+                setAddressTouched(e.target.value.trim() !== '');
+              }}
+              required
+            />
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ whiteSpace: 'nowrap' }}
+              disabled={geocoding}
+              title="Определить адрес по выбранной точке"
+              onClick={() => void fillAddress(markerCoords[0], markerCoords[1], true)}
+            >
+              {geocoding ? '…' : 'По точке'}
+            </button>
+          </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <input type="number" step="0.000001" className="form-field" placeholder="Широта" value={lat} onChange={(e) => setLat(e.target.value)} required />

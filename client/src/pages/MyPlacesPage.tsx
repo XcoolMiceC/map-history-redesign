@@ -68,8 +68,19 @@ export function MyPlacesPage() {
                     <span className={`place-badge ${place.isPublic ? '' : 'private'}`}>
                       {place.isPublic ? 'Публичная' : 'Приватная'}
                     </span>
+                    {place.status === 'pending' && (
+                      <span className="place-badge private" style={{ marginLeft: 6 }}>На проверке</span>
+                    )}
+                    {place.status === 'rejected' && (
+                      <span className="place-badge private" style={{ marginLeft: 6, color: '#c0392b' }}>Отклонена</span>
+                    )}
                   </div>
                 </div>
+                {place.status === 'rejected' && place.rejectReason && (
+                  <div style={{ fontSize: 12, color: '#c0392b', margin: '6px 0' }}>
+                    Причина: {place.rejectReason}
+                  </div>
+                )}
                 <div className="my-place-card-address">{place.address}</div>
                 <div className="my-place-card-desc">
                   {place.today?.desc ? place.today.desc.substring(0, 100) + (place.today.desc.length > 100 ? '...' : '') : 'Нет описания'}

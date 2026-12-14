@@ -5,34 +5,23 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 import cookieParser from 'cookie-parser';
-import db, { userDb, userPlacesDb, favoritesDb } from './database.js';
+import db, { userDb, userPlacesDb, favoritesDb, statusForSubmission } from './database.js';
 import { generateToken, authMiddleware, optionalAuth, moderatorMiddleware, adminMiddleware } from './auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 // Middleware
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
-// Serve static files: prefer client/dist (React build), fallback to public/ (legacy)
-const clientDist = path.join(__dirname, 'client', 'dist');
-const publicDir = path.join(__dirname, 'public');
-const hasClientBuild = fs.existsSync(path.join(clientDist, 'index.html'));
-
-if (hasClientBuild) {
-  app.use(express.static(clientDist));
-  // Uploads still served from public/uploads for compatibility
-  app.use('/uploads', express.static(path.join(publicDir, 'uploads')));
-  console.log('📦 Serving React client from client/dist');
-} else {
-  app.use(express.static(publicDir));
-  console.log('📦 Serving legacy public/ (run `npm run build` in client/ for React)');
-}
+// User-uploaded images (the only static content the API serves)
+const uploadsDir = path.join(__dirname, 'uploads');
+app.use('/uploads', express.static(uploadsDir));
 
 // Mock data for system places (read-only)
 const systemPlaces = [
@@ -151,6 +140,12 @@ function formatUserPlace(place) {
       desc: place.description_history || ''
     },
     isPublic: place.is_public === 1,
+    status: place.status || 'approved',
+    rejectReason: place.reject_reason || null,
+    moderatedAt: place.moderated_at || null,
+    authorId: place.user_id,
+    authorName: place.author_name || null,
+    authorEmail: place.author_email || null,
     images: {
       today: place.image_today || null,
       history: place.image_history || null
@@ -273,6 +268,73 @@ app.get('/api/places', optionalAuth, (req, res) => {
   res.json(places);
 });
 
+// Query params shared by the moderator/admin place list:
+// ?search=&category=&status=&isPublic=&page=&perPage=&sort=field:order
+const PLACE_SORT_FIELDS = {
+  title: 'title',
+  address: 'address',
+  category: 'category',
+  created_at: 'created_at',
+  updated_at: 'updated_at',
+  lat: 'lat',
+  lon: 'lon',
+  is_public: 'is_public',
+  status: 'status'
+};
+const PLACE_SORT_COLUMNS = Object.fromEntries(Object.entries(PLACE_SORT_FIELDS).map(([js, sql]) => [js, sql]));
+
+function readPlaceFilters(req) {
+  const { search = '', category, status, isPublic, sort = 'created_at:DESC', page = '1', perPage = '25' } = req.query;
+  const pageNum = Math.max(1, parseInt(page, 10) || 1);
+  const perPageNum = Math.min(100, Math.max(1, parseInt(perPage, 10) || 25));
+
+  const [sortField = 'created_at', sortOrder = 'DESC'] = String(sort).split(':');
+  const direction = sortOrder.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+  const orderBy = PLACE_SORT_COLUMNS[sortField] || 'created_at';
+
+  return { search: String(search).trim(), category, status, isPublic, pageNum, perPageNum, orderBy, direction };
+}
+
+function placeFilterSql(f) {
+  const where = [];
+  const params = [];
+  if (f.search) {
+    // Each word must match some field (title, address or author)
+    for (const word of f.search.toLowerCase().split(/\s+/)) {
+      where.push("(LOWER(up.title) LIKE ? OR LOWER(up.address) LIKE ? OR LOWER(u.name) LIKE ? OR LOWER(u.email) LIKE ?)");
+      const like = `%${word}%`;
+      params.push(like, like, like, like);
+    }
+  }
+  if (f.category) { where.push('up.category = ?'); params.push(f.category); }
+  if (['pending', 'approved', 'rejected'].includes(f.status)) { where.push('up.status = ?'); params.push(f.status); }
+  if (f.isPublic === 'true' || f.isPublic === 'false') { where.push('up.is_public = ?'); params.push(f.isPublic === 'true' ? 1 : 0); }
+  return { sql: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
+}
+
+const PLACE_SELECT = `
+  SELECT up.*, u.name AS author_name, u.email AS author_email
+  FROM user_places up
+  JOIN users u ON u.id = up.user_id`;
+
+function paginatePlaces(f, extraWhere = '', extraParams = []) {
+  const { sql, params } = placeFilterSql(f);
+  const where = [sql, extraWhere].filter(Boolean).join(' AND ');
+  const whereSql = where ? `WHERE ${where.replace(/^WHERE\s+/, '')}` : '';
+
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM user_places up JOIN users u ON u.id = up.user_id ${whereSql}`).get(...params, ...extraParams).n;
+  const rows = db.prepare(`${PLACE_SELECT} ${whereSql} ORDER BY up.${f.orderBy} ${f.direction}, up.id DESC LIMIT ? OFFSET ?`)
+    .all(...params, ...extraParams, f.perPageNum, (f.pageNum - 1) * f.perPageNum);
+  return { rows, total };
+}
+
+// Moderator/Admin list of every place (private and not yet moderated included)
+app.get('/api/moderator/places', moderatorMiddleware, (req, res) => {
+  const f = readPlaceFilters(req);
+  const { rows, total } = paginatePlaces(f);
+  res.json({ data: rows.map(formatUserPlace), total });
+});
+
 app.get('/api/places/:id', optionalAuth, (req, res) => {
   const { id } = req.params;
 
@@ -315,11 +377,17 @@ app.post('/api/user-places', authMiddleware, (req, res) => {
       descriptionHistory: descriptionHistory || '',
       isPublic: isPublic || false,
       imageToday: req.body.imageToday || null,
-      imageHistory: req.body.imageHistory || null
+      imageHistory: req.body.imageHistory || null,
+      // Public places go to the moderation queue first
+      status: statusForSubmission()
     });
 
     const place = userPlacesDb.findById(result.lastInsertRowid, req.userId);
-    res.json({ success: true, place: formatUserPlace(place) });
+    res.json({
+      success: true,
+      place: formatUserPlace(place),
+      message: place.status === 'pending' ? 'Метка отправлена на проверку' : undefined
+    });
   } catch (error) {
     console.error('Create place error:', error);
     res.status(500).json({ error: 'Ошибка создания метки' });
@@ -346,7 +414,9 @@ app.put('/api/user-places/:id', authMiddleware, (req, res) => {
       descriptionHistory: descriptionHistory || '',
       isPublic: isPublic || false,
       imageToday: req.body.imageToday || null,
-      imageHistory: req.body.imageHistory || null
+      imageHistory: req.body.imageHistory || null,
+      // Any edit by the owner sends a public place back to moderation
+      status: statusForSubmission()
     });
 
     if (result.changes === 0) {
@@ -382,15 +452,52 @@ app.get('/api/user-places/my', authMiddleware, (req, res) => {
   res.json(places.map(formatUserPlace));
 });
 
-// Moderator/Admin API for managing all user places
-app.get('/api/moderator/places', moderatorMiddleware, (req, res) => {
-  const places = userPlacesDb.findAll(); // All places including private
-  res.json(places.map(formatUserPlace));
+// Unique places waiting for review (oldest first)
+app.get('/api/moderator/queue', moderatorMiddleware, (req, res) => {
+  const places = userPlacesDb.findPending().map(formatUserPlace);
+  res.json(places);
+});
+
+app.get('/api/moderator/queue/count', moderatorMiddleware, (req, res) => {
+  res.json({ count: userPlacesDb.countPending() });
+});
+
+app.get('/api/moderator/queue/:id', moderatorMiddleware, (req, res) => {
+  const dbId = parseInt(req.params.id.replace('user-', ''));
+  const place = userPlacesDb.findByIdAny(dbId);
+  if (!place) {
+    return res.status(404).json({ error: 'Метка не найдена' });
+  }
+  res.json(formatUserPlace(place));
+});
+
+app.post('/api/moderator/queue/:id/approve', moderatorMiddleware, (req, res) => {
+  const dbId = parseInt(req.params.id.replace('user-', ''));
+  const place = userPlacesDb.findByIdAny(dbId);
+  if (!place) {
+    return res.status(404).json({ error: 'Метка не найдена' });
+  }
+  userPlacesDb.setStatus(dbId, 'approved');
+  res.json({ success: true, place: formatUserPlace(userPlacesDb.findByIdAny(dbId)) });
+});
+
+app.post('/api/moderator/queue/:id/reject', moderatorMiddleware, (req, res) => {
+  const dbId = parseInt(req.params.id.replace('user-', ''));
+  const reason = String(req.body?.reason || '').trim();
+  if (!reason) {
+    return res.status(400).json({ error: 'Укажите причину отклонения' });
+  }
+  const place = userPlacesDb.findByIdAny(dbId);
+  if (!place) {
+    return res.status(404).json({ error: 'Метка не найдена' });
+  }
+  userPlacesDb.setStatus(dbId, 'rejected', reason);
+  res.json({ success: true, place: formatUserPlace(userPlacesDb.findByIdAny(dbId)) });
 });
 
 app.get('/api/moderator/places/:id', moderatorMiddleware, (req, res) => {
   const dbId = parseInt(req.params.id.replace('user-', ''));
-  const place = userPlacesDb.findById(dbId);
+  const place = userPlacesDb.findByIdAny(dbId);
   if (!place) {
     return res.status(404).json({ error: 'Метка не найдена' });
   }
@@ -407,7 +514,7 @@ app.put('/api/moderator/places/:id', moderatorMiddleware, (req, res) => {
     }
 
     // Moderator can edit any place - get the actual user_id from the place
-    const place = userPlacesDb.findById(dbId);
+    const place = userPlacesDb.findByIdAny(dbId);
     if (!place) {
       return res.status(404).json({ error: 'Метка не найдена' });
     }
@@ -430,7 +537,7 @@ app.put('/api/moderator/places/:id', moderatorMiddleware, (req, res) => {
       return res.status(404).json({ error: 'Метка не найдена' });
     }
 
-    const updatedPlace = userPlacesDb.findById(dbId);
+    const updatedPlace = userPlacesDb.findByIdAny(dbId);
     res.json({ success: true, place: formatUserPlace(updatedPlace) });
   } catch (error) {
     console.error('Moderator update place error:', error);
@@ -442,7 +549,7 @@ app.delete('/api/moderator/places/:id', moderatorMiddleware, (req, res) => {
   try {
     const dbId = parseInt(req.params.id.replace('user-', ''));
 
-    const place = userPlacesDb.findById(dbId);
+    const place = userPlacesDb.findByIdAny(dbId);
     if (!place) {
       return res.status(404).json({ error: 'Метка не найдена' });
     }
@@ -462,10 +569,33 @@ app.delete('/api/moderator/places/:id', moderatorMiddleware, (req, res) => {
 
 // Admin API for user management
 app.get('/api/admin/users', adminMiddleware, (req, res) => {
-  const stmt = db.prepare('SELECT id, email, name, role, created_at FROM users ORDER BY created_at DESC');
-  const users = stmt.all();
-  res.json(users);
+  const f = readUserFilters(req);
+  const where = [];
+  const params = [];
+  if (f.search) {
+    for (const word of f.search.toLowerCase().split(/\s+/)) {
+      where.push('(LOWER(name) LIKE ? OR LOWER(email) LIKE ?)');
+      params.push(`%${word}%`, `%${word}%`);
+    }
+  }
+  if (['user', 'moderator', 'admin'].includes(f.role)) { where.push('role = ?'); params.push(f.role); }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM users ${whereSql}`).get(...params).n;
+  const rows = db.prepare(`SELECT id, email, name, role, created_at FROM users ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+    .all(...params, f.perPageNum, (f.pageNum - 1) * f.perPageNum);
+  res.json({ data: rows, total });
 });
+
+function readUserFilters(req) {
+  const { search = '', role, page = '1', perPage = '25' } = req.query;
+  return {
+    search: String(search).trim(),
+    role,
+    pageNum: Math.max(1, parseInt(page, 10) || 1),
+    perPageNum: Math.min(100, Math.max(1, parseInt(perPage, 10) || 25))
+  };
+}
 
 app.put('/api/admin/users/:id/role', adminMiddleware, (req, res) => {
   const { role } = req.body;
@@ -564,7 +694,7 @@ app.post('/api/submit', (req, res) => {
   res.json({ success: true, message: 'Заявка отправлена в редакцию' });
 });
 
-// Image upload: base64 data URL -> public/uploads/<random>.<ext>
+// Image upload: base64 data URL -> uploads/<random>.<ext>
 app.post('/api/upload', authMiddleware, (req, res) => {
   const match = /^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/.exec(req.body?.data || '');
   if (!match) {
@@ -573,35 +703,18 @@ app.post('/api/upload', authMiddleware, (req, res) => {
 
   const ext = match[1] === 'jpeg' ? 'jpg' : match[1];
   const name = `${crypto.randomUUID()}.${ext}`;
-  const dir = path.join(__dirname, 'public', 'uploads');
-
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, name), Buffer.from(match[2], 'base64'));
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  fs.writeFileSync(path.join(uploadsDir, name), Buffer.from(match[2], 'base64'));
 
   res.json({ success: true, url: `/uploads/${name}` });
 });
 
-// Serve main page
-app.get('/', (req, res) => {
-  if (hasClientBuild) {
-    res.sendFile(path.join(clientDist, 'index.html'));
-  } else {
-    res.sendFile(path.join(publicDir, 'index.html'));
-  }
+// Unknown API routes
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'Not found' });
 });
 
-// SPA fallback: all non-API routes serve index.html (React Router)
-if (hasClientBuild) {
-  app.get('*', (req, res) => {
-    if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
-      return res.status(404).json({ error: 'Not found' });
-    }
-    res.sendFile(path.join(clientDist, 'index.html'));
-  });
-}
-
 app.listen(PORT, () => {
-  console.log(`🏛️  Cultural Chelyabinsk server running at http://localhost:${PORT}`);
-  console.log(`📍 Map interface: http://localhost:${PORT}`);
+  console.log(`🏛️  Cultural Chelyabinsk API running at http://localhost:${PORT}`);
   console.log(`🔐 Authentication enabled with SQLite database`);
 });
