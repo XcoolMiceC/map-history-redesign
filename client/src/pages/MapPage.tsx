@@ -1,17 +1,39 @@
-import { useEffect, useMemo, useState } from 'react';
-import { YMaps, Map, ObjectManager, ZoomControl, TypeSelector, FullscreenControl } from '@pbe/react-yandex-maps';
-import { useApp } from '../context';
-import type { Place, LayerKey } from '../types';
-import { api } from '../api';
-import { debounce, showToast } from '../utils';
+import { useEffect, useMemo, useState } from "react";
+import {
+  YMaps,
+  Map,
+  ObjectManager,
+  ZoomControl,
+  TypeSelector,
+  FullscreenControl,
+} from "@pbe/react-yandex-maps";
+import { useApp } from "../context";
+import type { Place, LayerKey } from "../types";
+import { api } from "../api";
+import { debounce, showToast } from "../utils";
+import museumIcon from "../assets/markers/Museum.svg";
+import theatreIcon from "../assets/markers/theatre.svg";
 
+import otherIcon from "../assets//markers/gal.svg";
 const FILTERS = [
-  { value: 'all', label: 'Все' },
-  { value: 'theatre', label: 'Театр' },
-  { value: 'family', label: 'Семья' },
-  { value: 'walk', label: 'Прогулка' },
+  { value: "all", label: "Все" },
+  { value: "theatre", label: "Театр" },
+  { value: "family", label: "Семья" },
+  { value: "walk", label: "Прогулка" },
 ];
 
+const getMarkerIcon = (category: string) => {
+  switch (category) {
+    case "theatre":
+      return theatreIcon;
+
+    case "museum":
+      return museumIcon;
+
+    default:
+      return otherIcon;
+  }
+};
 export function MapPage() {
   const {
     places,
@@ -30,11 +52,11 @@ export function MapPage() {
     showPlaceOnMap,
   } = useApp();
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState("");
   const [searchResults, setSearchResults] = useState<Place[] | null>(null);
   const [mapInstance, setMapInstance] = useState<ymaps.Map | null>(null);
   const [routeOpen, setRouteOpen] = useState(false);
-  const [route, setRoute] = useState<import('../types').Route | null>(null);
+  const [route, setRoute] = useState<import("../types").Route | null>(null);
 
   const currentPlace = useMemo(
     () => places.find((p) => p.id === currentPlaceId) ?? null,
@@ -44,7 +66,7 @@ export function MapPage() {
   // Load route data
   useEffect(() => {
     if (routeOpen && !route) {
-      void api.routes.getById('family').then((r) => {
+      void api.routes.getById("family").then((r) => {
         if (r.ok) setRoute(r.data);
       });
     }
@@ -57,7 +79,7 @@ export function MapPage() {
         setSearchResults(null);
         return;
       }
-      const category = activeFilter === 'all' ? null : activeFilter;
+      const category = activeFilter === "all" ? null : activeFilter;
       const result = await api.places.getAll(category, search);
       if (result.ok) setSearchResults(result.data);
     }, 300);
@@ -80,39 +102,41 @@ export function MapPage() {
 
     const handler = (e: object | ymaps.IEvent) => {
       if (!user) {
-        showToast('Войдите, чтобы добавить метку');
+        showToast("Войдите, чтобы добавить метку");
         return;
       }
-      const coords = (e as ymaps.MapEvent).get('coords');
+      const coords = (e as ymaps.MapEvent).get("coords");
       openPlaceModal({
-        id: 'new',
-        type: 'user',
-        category: 'other',
-        title: '',
-        shortTitle: '',
-        address: '',
+        id: "new",
+        type: "user",
+        category: "other",
+        title: "",
+        shortTitle: "",
+        address: "",
         coords,
-        today: { desc: '' },
-        history: { desc: '' },
+        today: { desc: "" },
+        history: { desc: "" },
       });
     };
 
-    mapInstance.events.add('click', handler);
+    mapInstance.events.add("click", handler);
     return () => {
-      mapInstance.events.remove('click', handler);
+      mapInstance.events.remove("click", handler);
     };
   }, [mapInstance, user, openPlaceModal]);
 
-  const layerData = currentPlace ? currentPlace[currentLayer as LayerKey] : null;
+  const layerData = currentPlace
+    ? currentPlace[currentLayer as LayerKey]
+    : null;
   const layerImage = currentPlace?.images?.[currentLayer as LayerKey];
 
   // Convert places to ObjectManager features
   const features = useMemo(() => {
     return displayedPlaces.map((place) => ({
-      type: 'Feature',
+      type: "Feature",
       id: place.id,
       geometry: {
-        type: 'Point',
+        type: "Point",
         coordinates: place.coords,
       },
       properties: {
@@ -120,17 +144,19 @@ export function MapPage() {
         title: place.title,
         shortTitle: place.shortTitle,
         address: place.address,
-        badge: place.today?.badge || '',
+        badge: place.today?.badge || "",
       },
       options: {
-        preset: place.type === 'user' ? 'islands#greenIcon' : 'islands#redIcon',
-        iconColor: place.type === 'user' ? '#659e8d' : '#e9673f',
+        iconLayout: "default#image",
+        iconImageHref: getMarkerIcon(place.category),
+        iconImageSize: [48, 48],
+        iconImageOffset: [-24, -48],
       },
     }));
   }, [displayedPlaces]);
 
   const handleObjectClick = (e: ymaps.IEvent) => {
-    const objectId = (e as ymaps.IEvent).get('objectId');
+    const objectId = (e as ymaps.IEvent).get("objectId");
     if (objectId) selectPlace(String(objectId));
   };
 
@@ -139,7 +165,15 @@ export function MapPage() {
       {/* Left Sidebar */}
       <aside className="sidebar">
         <div className="search-box">
-          <svg className="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            className="search-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <circle cx="11" cy="11" r="7" />
             <line x1="20" y1="20" x2="16.2" y2="16.2" />
           </svg>
@@ -156,7 +190,7 @@ export function MapPage() {
           {FILTERS.map((f) => (
             <button
               key={f.value}
-              className={`filter-pill ${activeFilter === f.value ? 'active' : ''}`}
+              className={`filter-pill ${activeFilter === f.value ? "active" : ""}`}
               onClick={() => setFilter(f.value)}
             >
               {f.label}
@@ -172,7 +206,7 @@ export function MapPage() {
           {displayedPlaces.map((place) => (
             <button
               key={place.id}
-              className={`place-item ${place.id === currentPlaceId ? 'active' : ''}`}
+              className={`place-item ${place.id === currentPlaceId ? "active" : ""}`}
               onClick={() => {
                 selectPlace(place.id);
                 if (mapInstance) mapInstance.setCenter(place.coords, 16);
@@ -180,9 +214,13 @@ export function MapPage() {
             >
               <span className="place-dot"></span>
               <div className="place-item-info">
-                <div className="place-item-title">{place.shortTitle || place.title}</div>
+                <div className="place-item-title">
+                  {place.shortTitle || place.title}
+                </div>
                 <div className="place-item-meta">{place.address}</div>
-                {place.today?.badge && <span className="place-item-tag">{place.today.badge}</span>}
+                {place.today?.badge && (
+                  <span className="place-item-tag">{place.today.badge}</span>
+                )}
               </div>
             </button>
           ))}
@@ -193,10 +231,21 @@ export function MapPage() {
             <span className="route-teaser-badge">Маршрут месяца</span>
           </div>
           <div className="route-teaser-title">Молодая семья с ребёнком</div>
-          <div className="route-teaser-meta">Выходной 3–4 ч · Бесплатно / до 500 ₽</div>
+          <div className="route-teaser-meta">
+            Выходной 3–4 ч · Бесплатно / до 500 ₽
+          </div>
           <button className="btn-route-open" onClick={() => setRouteOpen(true)}>
             <span>Открыть матрицу маршрута</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <line x1="5" y1="12" x2="19" y2="12" />
               <polyline points="12 5 19 12 12 19" />
             </svg>
@@ -205,30 +254,50 @@ export function MapPage() {
       </aside>
 
       {/* Map Stage */}
-      <section className={`map-stage ${currentLayer === 'history' ? 'mode-history' : ''}`} aria-label="Интерактивная карта Челябинска">
+      <section
+        className={`map-stage ${currentLayer === "history" ? "mode-history" : ""}`}
+        aria-label="Интерактивная карта Челябинска"
+      >
         <div className="map-topbar">
-          <div className="layer-switcher" role="tablist" aria-label="Слой времени">
+          <div
+            className="layer-switcher"
+            role="tablist"
+            aria-label="Слой времени"
+          >
             <button
-              className={`layer-btn ${currentLayer === 'today' ? 'active-today' : ''}`}
+              className={`layer-btn ${currentLayer === "today" ? "active-today" : ""}`}
               role="tab"
-              aria-selected={currentLayer === 'today'}
-              onClick={() => setLayer('today')}
+              aria-selected={currentLayer === "today"}
+              onClick={() => setLayer("today")}
             >
               Сегодня · 2027
             </button>
             <button
-              className={`layer-btn ${currentLayer === 'history' ? 'active-history' : ''}`}
+              className={`layer-btn ${currentLayer === "history" ? "active-history" : ""}`}
               role="tab"
-              aria-selected={currentLayer === 'history'}
-              onClick={() => setLayer('history')}
+              aria-selected={currentLayer === "history"}
+              onClick={() => setLayer("history")}
             >
               Что было раньше
             </button>
           </div>
 
           <div className="map-tools">
-            <button className="map-tool-btn" onClick={() => openPlaceModal(null)} title="Поставить метку на карте">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <button
+              className="map-tool-btn"
+              onClick={() => openPlaceModal(null)}
+              title="Поставить метку на карте"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10z" />
                 <circle cx="12" cy="11" r="2" />
               </svg>
@@ -237,7 +306,7 @@ export function MapPage() {
           </div>
         </div>
 
-        <YMaps query={{ apikey: '', lang: 'ru_RU' }}>
+        <YMaps query={{ apikey: "", lang: "ru_RU" }}>
           <Map
             state={{ center: [55.1644, 61.4388], zoom: 13 }}
             instanceRef={(map) => setMapInstance(map)}
@@ -251,7 +320,7 @@ export function MapPage() {
                 geoObjectOpenBalloonOnClick: true,
               }}
               objects={{
-                preset: 'islands#icon',
+                preset: "islands#icon",
               }}
               onObjectClick={handleObjectClick}
             />
@@ -263,21 +332,21 @@ export function MapPage() {
 
         {/* Floating Place Card */}
         {currentPlace && (
-          <article className="floating-card" style={{ display: 'block' }}>
+          <article className="floating-card" style={{ display: "block" }}>
             <div className="card-tabs" role="tablist">
               <button
-                className={`card-tab ${currentLayer === 'today' ? 'active-today' : ''}`}
+                className={`card-tab ${currentLayer === "today" ? "active-today" : ""}`}
                 role="tab"
-                aria-selected={currentLayer === 'today'}
-                onClick={() => setLayer('today')}
+                aria-selected={currentLayer === "today"}
+                onClick={() => setLayer("today")}
               >
                 Сегодня
               </button>
               <button
-                className={`card-tab ${currentLayer === 'history' ? 'active-history' : ''}`}
+                className={`card-tab ${currentLayer === "history" ? "active-history" : ""}`}
                 role="tab"
-                aria-selected={currentLayer === 'history'}
-                onClick={() => setLayer('history')}
+                aria-selected={currentLayer === "history"}
+                onClick={() => setLayer("history")}
               >
                 Что было раньше
               </button>
@@ -285,29 +354,39 @@ export function MapPage() {
 
             {layerImage && (
               <div className="card-photo-wrap">
-                <img className="card-photo" src={layerImage} alt={currentPlace.title} />
-                <span className="card-era-badge">{layerData?.badge || '2027'}</span>
+                <img
+                  className="card-photo"
+                  src={layerImage}
+                  alt={currentPlace.title}
+                />
+                <span className="card-era-badge">
+                  {layerData?.badge || "2027"}
+                </span>
               </div>
             )}
 
             <h2 className="card-title">{currentPlace.title}</h2>
             <div className="card-address">{currentPlace.address}</div>
-            <p className="card-desc">{layerData?.desc || ''}</p>
+            <p className="card-desc">{layerData?.desc || ""}</p>
 
-            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
               <button
-                className={`card-action ${currentLayer === 'history' ? 'history-btn' : ''}`}
-                onClick={() => showToast('Подробнее скоро будет доступно')}
+                className={`card-action ${currentLayer === "history" ? "history-btn" : ""}`}
+                onClick={() => showToast("Подробнее скоро будет доступно")}
               >
                 Читать дальше
               </button>
               <button
                 className="btn-icon"
                 onClick={() => toggleFavorite(currentPlace.id)}
-                title={favorites.includes(currentPlace.id) ? 'Убрать из избранного' : 'В избранное'}
-                style={{ padding: '8px 12px' }}
+                title={
+                  favorites.includes(currentPlace.id)
+                    ? "Убрать из избранного"
+                    : "В избранное"
+                }
+                style={{ padding: "8px 12px" }}
               >
-                {favorites.includes(currentPlace.id) ? '♥' : '♡'}
+                {favorites.includes(currentPlace.id) ? "♥" : "♡"}
               </button>
             </div>
           </article>
@@ -315,11 +394,26 @@ export function MapPage() {
 
         {/* Route Drawer */}
         {routeOpen && (
-          <aside className="route-drawer" aria-label="Матрица культурного маршрута">
+          <aside
+            className="route-drawer"
+            aria-label="Матрица культурного маршрута"
+          >
             <div className="drawer-head">
               <h3 className="drawer-title">Культурный маршрут</h3>
-              <button className="icon-close" onClick={() => setRouteOpen(false)} aria-label="Закрыть">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <button
+                className="icon-close"
+                onClick={() => setRouteOpen(false)}
+                aria-label="Закрыть"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
                   <line x1="18" y1="6" x2="6" y2="18" />
                   <line x1="6" y1="6" x2="18" y2="18" />
                 </svg>
@@ -342,7 +436,12 @@ export function MapPage() {
 
             <div className="route-stops">
               {route?.stops.map((stop) => (
-                <div key={stop.num} className="route-stop" onClick={() => showPlaceOnMap(stop.placeId)} style={{ cursor: 'pointer' }}>
+                <div
+                  key={stop.num}
+                  className="route-stop"
+                  onClick={() => showPlaceOnMap(stop.placeId)}
+                  style={{ cursor: "pointer" }}
+                >
                   <span className="route-stop-num">{stop.num}</span>
                   <div>
                     <div className="route-stop-title">{stop.title}</div>
