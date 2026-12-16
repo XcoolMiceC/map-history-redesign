@@ -1,4 +1,5 @@
 import {
+  BooleanInput,
   BooleanField,
   DateField,
   Datagrid,
@@ -88,7 +89,7 @@ export const PlaceEdit = () => (
       <SelectInput source="category" label="Категория" choices={categoryChoices} validate={required()} />
       <TextInput source="descriptionToday" label="Описание — «Сегодня»" multiline fullWidth rows={3} />
       <TextInput source="descriptionHistory" label="Описание — «Что было раньше»" multiline fullWidth rows={3} />
-      <SelectInput source="isPublic" label="Видимость" choices={publicChoices} />
+      <BooleanInput source="isPublic" label="Публичная метка" />
       <SelectInput
         source="status"
         label="Статус модерации"
@@ -102,7 +103,7 @@ export const PlaceEdit = () => (
 );
 
 export const PlaceShow = () => (
-  <Show actions={<PlaceShowActions />}>
+  <Show actions={<PlaceShowActions />} sx={{ '& .RaShow-card': { maxWidth: 1200, p: 3 } }}>
     <SimpleShowLayout>
       <PlaceCardBody />
     </SimpleShowLayout>

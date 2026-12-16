@@ -5,9 +5,16 @@ import { dataProvider } from './dataProvider';
 import { UserList, UserEdit } from './resources/Users';
 import { PlaceList, PlaceEdit, PlaceShow } from './resources/Places';
 import { QueueList, QueueShow } from './resources/Queue';
+import { adminTheme } from './theme';
 
 // Russian interface for everything react-admin renders by default
 const russianMessages = {
+  // Названия ресурсов: иначе в заголовках страниц показывалось «Moderator/places»
+  resources: {
+    'moderator/queue': { name: 'Очередь на проверку |||| Очередь на проверку' },
+    'moderator/places': { name: 'Метка |||| Метки' },
+    'admin/users': { name: 'Пользователь |||| Пользователи' },
+  },
   ra: {
     action: {
       add_filter: 'Добавить фильтр',
@@ -41,8 +48,8 @@ const russianMessages = {
     boolean: { true: 'Да', false: 'Нет', null: '—' },
     page: {
       list: '%{name} — список',
-      edit: '%{name} %{recordRepresentation} #%{id}',
-      show: '%{name} %{recordRepresentation} #%{id}',
+      edit: '%{name} #%{id}',
+      show: '%{name} #%{id}',
       create: 'Создать %{name}',
       dashboard: 'Главная',
     },
@@ -77,7 +84,23 @@ const russianMessages = {
       page_error: 'Страница не найдена',
       unauthorized: 'Нет прав для этого действия',
     },
-    navigation: { page_rows_per_page: 'Строк на странице:' },
+    navigation: {
+      no_results: 'Ничего не найдено',
+      no_more_results: 'Страница %{page} вне диапазона. Вернитесь на предыдущую.',
+      page_out_of_boundaries: 'Страница %{page} вне диапазона',
+      page_out_from_end: 'Это последняя страница',
+      page_out_from_begin: 'Это первая страница',
+      page_range_info: '%{offsetBegin}–%{offsetEnd} из %{total}',
+      partial_page_range_info: '%{offsetBegin}–%{offsetEnd} из более чем %{offsetEnd}',
+      current_page: 'Страница %{page}',
+      page: 'Перейти на страницу %{page}',
+      first: 'На первую страницу',
+      last: 'На последнюю страницу',
+      next: 'На следующую страницу',
+      previous: 'На предыдущую страницу',
+      page_rows_per_page: 'Строк на странице:',
+      skip_nav: 'Перейти к содержимому',
+    },
     input: {
       file: { upload_several: 'Перетащите файлы сюда или нажмите, чтобы выбрать',
              upload_single: 'Перетащите файл сюда или нажмите, чтобы выбрать' },
@@ -107,6 +130,7 @@ export function AdminApp() {
       dataProvider={dataProvider}
       authProvider={authProvider}
       i18nProvider={i18nProvider}
+      theme={adminTheme}
       title="Админка — Культурный Челябинск"
     >
       <Resource name="moderator/queue" list={QueueList} show={QueueShow} options={{ label: 'Очередь на проверку' }} />
