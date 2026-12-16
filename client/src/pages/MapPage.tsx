@@ -13,8 +13,8 @@ import { api } from "../api";
 import { debounce, showToast } from "../utils";
 import museumIcon from "../assets/markers/Museum.svg";
 import theatreIcon from "../assets/markers/theatre.svg";
+import otherIcon from "../assets/markers/gal.svg";
 
-import otherIcon from "../assets//markers/gal.svg";
 const FILTERS = [
   { value: "all", label: "Все" },
   { value: "theatre", label: "Театр" },

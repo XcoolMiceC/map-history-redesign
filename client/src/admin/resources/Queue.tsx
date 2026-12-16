@@ -24,7 +24,7 @@ export const QueueList = () => (
       <TextField source="title" label="Название" />
       <TextField source="address" label="Адрес" />
       <FunctionField label="Категория" sortable={false} render={(r: { category: string }) => categoryNames[r.category] || r.category} />
-      <FunctionField label="Автор" sortable={false} render={(r: { authorName?: string; authorEmail?: string }) => r.authorName || r.authorEmail || '—'} />
+      <FunctionField label="Автор" sortable={false} render={(r: { authorName?: string; authorEmail?: string }) => r.authorName ? `${r.authorName} (${r.authorEmail})` : r.authorEmail || '—'} />
       <DateField source="createdAt" label="Отправлена" showTime sortable={false} />
       <FunctionField label="Действия" sortable={false} render={() => <ModerationButtons />} />
     </Datagrid>
@@ -32,7 +32,7 @@ export const QueueList = () => (
 );
 
 export const QueueShow = () => (
-  <Show>
+  <Show sx={{ '& .RaShow-card': { maxWidth: 1200, p: 3 } }}>
     <SimpleShowLayout>
       <PlaceCardBody />
     </SimpleShowLayout>

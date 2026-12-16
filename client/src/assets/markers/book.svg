@@ -1,0 +1,18 @@
+<svg width="36" height="44" viewBox="0 0 36 44" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<use xlink:href="#stroke0_56_348" fill="#FAF0E0"/>
+<mask id="stroke1_56_348" fill="white">
+<use xlink:href="#stroke0_56_348"/>
+</mask>
+<path d="M18 0C27.9422 0 36 7.95714 36 17.7143C36 26.2857 30.2344 32.7143 18.8438 43.6286C18.2812 44.1238 17.7188 44.1238 17.1562 43.6286C5.76562 32.7143 0 26.2857 0 17.7143C0 7.95714 8.05781 0 18 0Z" stroke-width="2.9" stroke-linejoin="round" stroke="#3C2D27" mask="url(#stroke1_56_348)"/>
+<path d="M5.07831 11.7159C4.92169 11.4581 5 11.355 5.31325 11.4066L18 13.778L30.6867 11.4066C31 11.355 31.0783 11.4581 30.9217 11.7159V23.573C30.9217 23.9167 30.7651 24.1143 30.4518 24.1658L18 26.6661L5.54819 24.1658C5.23494 24.1143 5.07831 23.9167 5.07831 23.573V11.7159Z" fill="#C0614C" stroke-width="0.787879" stroke-linecap="round" stroke-linejoin="round" stroke="#79433C"/>
+<path d="M6.25305 7.84939C10.9518 6.81834 15.1808 7.33386 18 9.39597V23.444C15.1808 21.6397 10.9518 21.1242 6.25305 22.1552V7.84939Z" fill="#F4F1EA" stroke-width="0.787879" stroke-linecap="round" stroke-linejoin="round" stroke="#292B2D"/>
+<path d="M29.747 7.84939C25.0482 6.81834 20.8193 7.33386 18 9.39597V23.444C20.8193 21.6397 25.0482 21.1242 29.747 22.1552V7.84939Z" fill="#F4F1EA" stroke-width="0.787879" stroke-linecap="round" stroke-linejoin="round" stroke="#292B2D"/>
+<path d="M18 9.396V23.4441" stroke-width="0.787879" stroke-linecap="round" stroke-linejoin="round" stroke="#292B2D"/>
+<path d="M8.13257 10.6848C9.77715 10.2981 11.6567 10.427 13.5362 11.2003" stroke-width="0.630303" stroke-linecap="round" stroke-linejoin="round" stroke="#292B2D"/>
+<path d="M8.13257 14.809C9.77715 14.4224 11.6567 14.5513 13.5362 15.3246" stroke-width="0.630303" stroke-linecap="round" stroke-linejoin="round" stroke="#292B2D"/>
+<path d="M27.8676 10.6848C26.223 10.2981 24.3435 10.427 22.464 11.2003" stroke-width="0.630303" stroke-linecap="round" stroke-linejoin="round" stroke="#292B2D"/>
+<path d="M27.8676 14.809C26.223 14.4224 24.3435 14.5513 22.464 15.3246" stroke-width="0.630303" stroke-linecap="round" stroke-linejoin="round" stroke="#292B2D"/>
+<defs>
+<path id="stroke0_56_348" d="M18 0C27.9422 0 36 7.95714 36 17.7143C36 26.2857 30.2344 32.7143 18.8438 43.6286C18.2812 44.1238 17.7188 44.1238 17.1562 43.6286C5.76562 32.7143 0 26.2857 0 17.7143C0 7.95714 8.05781 0 18 0Z"/>
+</defs>
+</svg>
