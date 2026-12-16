@@ -55,6 +55,7 @@ export function MapPage() {
   const [search, setSearch] = useState("");
   const [searchResults, setSearchResults] = useState<Place[] | null>(null);
   const [mapInstance, setMapInstance] = useState<ymaps.Map | null>(null);
+  const [objectManager, setObjectManager] = useState<any>(null);
   const [routeOpen, setRouteOpen] = useState(false);
   const [route, setRoute] = useState<import("../types").Route | null>(null);
 
@@ -155,10 +156,27 @@ export function MapPage() {
     }));
   }, [displayedPlaces]);
 
-  const handleObjectClick = (e: ymaps.IEvent) => {
-    const objectId = (e as ymaps.IEvent).get("objectId");
-    if (objectId) selectPlace(String(objectId));
-  };
+  useEffect(() => {
+    if (!objectManager) return;
+
+    const handleClick = (e: ymaps.IEvent) => {
+      const objectId = e.get("objectId");
+
+      if (objectId === undefined || objectId === null) return;
+
+      const place = places.find((p) => String(p.id) === String(objectId));
+
+      if (!place) return;
+
+      selectPlace(place.id);
+    };
+
+    objectManager.objects.events.add("click", handleClick);
+
+    return () => {
+      objectManager.objects.events.remove("click", handleClick);
+    };
+  }, [objectManager, places, selectPlace, mapInstance]);
 
   return (
     <main className="workspace">
@@ -209,7 +227,8 @@ export function MapPage() {
               className={`place-item ${place.id === currentPlaceId ? "active" : ""}`}
               onClick={() => {
                 selectPlace(place.id);
-                if (mapInstance) mapInstance.setCenter(place.coords, 16);
+
+                mapInstance?.setCenter(place.coords, 16);
               }}
             >
               <span className="place-dot"></span>
@@ -308,12 +327,13 @@ export function MapPage() {
 
         <YMaps query={{ apikey: "", lang: "ru_RU" }}>
           <Map
-            state={{ center: [55.1644, 61.4388], zoom: 13 }}
+            defaultState={{ center: [55.1644, 61.4388], zoom: 13 }}
             instanceRef={(map) => setMapInstance(map)}
             width="100%"
             height="100%"
           >
             <ObjectManager
+              instanceRef={setObjectManager}
               features={features}
               options={{
                 clusterize: false,
@@ -322,7 +342,6 @@ export function MapPage() {
               objects={{
                 preset: "islands#icon",
               }}
-              onObjectClick={handleObjectClick}
             />
             <ZoomControl options={{ position: { right: 10, top: 10 } }} />
             <TypeSelector />
