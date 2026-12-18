@@ -1,11 +1,11 @@
-import { defaultTheme } from 'react-admin';
+import { defaultTheme, type RaThemeOptions } from 'react-admin';
 import { createTheme } from '@mui/material/styles';
 
 // Единая тема админки: мягкий индиго-акцент, скруглённые карточки,
 // аккуратные таблицы и перенос длинного текста.
 const font = '"Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
-export const adminTheme = createTheme({
+const themeOptions: RaThemeOptions = {
   ...defaultTheme,
   palette: {
     mode: 'light',
@@ -79,4 +79,6 @@ export const adminTheme = createTheme({
       styleOverrides: { root: { marginBottom: 12 } },
     },
   },
-});
+};
+
+export const adminTheme = createTheme(themeOptions);

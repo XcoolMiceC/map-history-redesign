@@ -54,7 +54,6 @@ export interface FavoriteRow {
   place_type: string;
 }
 
-// Alias for backward compatibility
 export type Favorite = FavoriteRow;
 
 export interface RouteStop {

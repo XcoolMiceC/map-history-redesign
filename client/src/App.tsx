@@ -1,31 +1,99 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import type { Place, User } from './types';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
+import type { LayerKey, Place, User } from './types';
 import { api } from './api';
-import { AppContext, type AppState } from './context';
+import { AppContext, useApp, type AppState, type WaveOrigin } from './context';
 import { LocalStorage, showToast } from './utils';
 import { Topbar } from './components/Topbar';
+import { HomePage } from './pages/HomePage';
 import { MapPage } from './pages/MapPage';
-import { AfishaPage } from './pages/AfishaPage';
-import { RoutesPage } from './pages/RoutesPage';
-import { FavoritesPage } from './pages/FavoritesPage';
-import { MyPlacesPage } from './pages/MyPlacesPage';
-import { LoginModal } from './components/LoginModal';
-import { PlaceModal } from './components/PlaceModal';
 import './styles.css';
+import './redesign.css';
+
+const AfishaPage = lazy(() =>
+  import('./pages/AfishaPage').then((m) => ({ default: m.AfishaPage })),
+);
+const RoutesPage = lazy(() =>
+  import('./pages/RoutesPage').then((m) => ({ default: m.RoutesPage })),
+);
+const FavoritesPage = lazy(() =>
+  import('./pages/FavoritesPage').then((m) => ({ default: m.FavoritesPage })),
+);
+const AboutPage = lazy(() =>
+  import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })),
+);
+const MyPlacesPage = lazy(() =>
+  import('./pages/MyPlacesPage').then((m) => ({ default: m.MyPlacesPage })),
+);
+const LoginModal = lazy(() =>
+  import('./components/LoginModal').then((m) => ({ default: m.LoginModal })),
+);
+const PlaceModal = lazy(() =>
+  import('./components/PlaceModal').then((m) => ({ default: m.PlaceModal })),
+);
+
+interface EraWaveState {
+  id: number;
+  x: string;
+  y: string;
+  era: LayerKey;
+}
 
 export function App() {
+  const [eraWave, setEraWave] = useState<EraWaveState | null>(null);
+  const waveTimeoutRef = useRef<number | null>(null);
+
+  const triggerEraWave = useCallback((era: LayerKey, origin?: WaveOrigin) => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (waveTimeoutRef.current) window.clearTimeout(waveTimeoutRef.current);
+    setEraWave({
+      id: Date.now(),
+      x: origin ? `${Math.round(origin.x)}px` : '50%',
+      y: origin ? `${Math.round(origin.y)}px` : '86%',
+      era,
+    });
+    waveTimeoutRef.current = window.setTimeout(() => {
+      setEraWave(null);
+    }, 700);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (waveTimeoutRef.current) window.clearTimeout(waveTimeoutRef.current);
+    };
+  }, []);
+
   return (
-    <AppProvider>
-      <Shell />
-    </AppProvider>
+    <MotionConfig reducedMotion="user">
+      <AppProvider onEraWave={triggerEraWave}>
+        <Shell eraWave={eraWave} />
+      </AppProvider>
+    </MotionConfig>
   );
 }
 
-function AppProvider({ children }: { children: React.ReactNode }) {
+function AppProvider({
+  children,
+  onEraWave,
+}: {
+  children: React.ReactNode;
+  onEraWave: (era: LayerKey, origin?: WaveOrigin) => void;
+}) {
   const [user, setUser] = useState<User | null>(null);
-  const [currentPage, setCurrentPage] = useState('map');
-  const [currentLayer, setCurrentLayer] = useState<'today' | 'history'>('today');
+  const [currentPage, setCurrentPage] = useState('home');
+  const [currentLayer, setCurrentLayer] = useState<LayerKey>('today');
+  const currentLayerRef = useRef<LayerKey>('today');
+  const [activeYear, setActiveYearState] = useState<number>(2027);
   const [currentPlaceId, setCurrentPlaceId] = useState<string | null>(null);
   const [places, setPlaces] = useState<Place[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -33,27 +101,39 @@ function AppProvider({ children }: { children: React.ReactNode }) {
   const [placeModalOpen, setPlaceModalOpen] = useState(false);
   const [editingPlace, setEditingPlace] = useState<Place | null>(null);
   const [activeFilter, setActiveFilter] = useState('all');
-  const [focusPlace, setFocusPlace] = useState<{ id: string; coords: [number, number] } | null>(null);
+  const [focusPlace, setFocusPlace] = useState<{
+    id: string;
+    coords: [number, number];
+  } | null>(null);
 
   const navigate = useNavigate();
   const location = useLocation();
 
+  useEffect(() => {
+    document.documentElement.dataset.era = currentLayer;
+    return () => {
+      delete document.documentElement.dataset.era;
+    };
+  }, [currentLayer]);
+
   const navigateTo = useCallback(
     (page: string) => {
       setCurrentPage(page);
-      const path = page === 'map' ? '/' : `/${page}`;
+      const path = page === 'home' ? '/' : `/${page}`;
       if (location.pathname !== path) navigate(path);
     },
     [location.pathname, navigate],
   );
 
-  // Keep currentPage in sync when browser back/forward is used
   useEffect(() => {
-    const path = location.pathname === '/' ? 'map' : location.pathname.replace('/', '');
+    const path = location.pathname === '/' ? 'home' : location.pathname.replace('/', '');
     setCurrentPage(path);
   }, [location.pathname]);
 
-  // Initial auth check
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [location.pathname]);
+
   useEffect(() => {
     (async () => {
       const result = await api.auth.me();
@@ -61,11 +141,14 @@ function AppProvider({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
-  const loadPlaces = useCallback(async (filter: string = activeFilter) => {
-    const category = filter === 'all' ? null : filter;
-    const result = await api.places.getAll(category, null);
-    if (result.ok) setPlaces(result.data);
-  }, [activeFilter]);
+  const loadPlaces = useCallback(
+    async (filter: string = activeFilter) => {
+      const category = filter === 'all' ? null : filter;
+      const result = await api.places.getAll(category, null);
+      if (result.ok) setPlaces(result.data);
+    },
+    [activeFilter],
+  );
 
   const reloadPlaces = useCallback(() => {
     void loadPlaces();
@@ -74,10 +157,12 @@ function AppProvider({ children }: { children: React.ReactNode }) {
   const loadFavorites = useCallback(async () => {
     if (user) {
       const result = await api.favorites.getAll();
-      if (result.ok) setFavorites(result.data.map((r) => r.place_id));
-    } else {
-      setFavorites(LocalStorage.get<string[]>('favorites', []) ?? []);
+      if (result.ok) {
+        setFavorites(result.data.map((r) => r.place_id));
+        return;
+      }
     }
+    setFavorites(LocalStorage.get<string[]>('favorites', []) ?? []);
   }, [user]);
 
   useEffect(() => {
@@ -88,9 +173,35 @@ function AppProvider({ children }: { children: React.ReactNode }) {
     void loadFavorites();
   }, [loadFavorites]);
 
-  const setLayer = useCallback((layer: 'today' | 'history') => setCurrentLayer(layer), []);
+  const setLayer = useCallback(
+    (layer: LayerKey, origin?: WaveOrigin) => {
+      if (currentLayerRef.current !== layer) {
+        currentLayerRef.current = layer;
+        onEraWave(layer, origin);
+      }
+      setCurrentLayer(layer);
+      setActiveYearState((prevYear) => {
+        if (layer === 'today') return 2027;
+        return prevYear === 2027 ? 1903 : prevYear;
+      });
+    },
+    [onEraWave],
+  );
 
-  const selectPlace = useCallback((placeId: string) => {
+  const setActiveYear = useCallback(
+    (year: number, origin?: WaveOrigin) => {
+      const nextLayer: LayerKey = year >= 2020 ? 'today' : 'history';
+      setActiveYearState(year);
+      if (currentLayerRef.current !== nextLayer) {
+        currentLayerRef.current = nextLayer;
+        onEraWave(nextLayer, origin);
+      }
+      setCurrentLayer(nextLayer);
+    },
+    [onEraWave],
+  );
+
+  const selectPlace = useCallback((placeId: string | null) => {
     setCurrentPlaceId(placeId);
   }, []);
 
@@ -145,6 +256,8 @@ function AppProvider({ children }: { children: React.ReactNode }) {
       navigateTo,
       currentLayer,
       setLayer,
+      activeYear,
+      setActiveYear,
       currentPlaceId,
       selectPlace,
       openAuthModal,
@@ -166,6 +279,8 @@ function AppProvider({ children }: { children: React.ReactNode }) {
       navigateTo,
       currentLayer,
       setLayer,
+      activeYear,
+      setActiveYear,
       currentPlaceId,
       selectPlace,
       openAuthModal,
@@ -186,47 +301,91 @@ function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider value={value}>
       {children}
-      <LoginModal
-        type={authModal}
-        onClose={() => setAuthModal(null)}
-        onSuccess={(u) => {
-          setUser(u);
-          setAuthModal(null);
-          showToast('Вы успешно вошли в систему');
-        }}
-        onSwitch={(t) => setAuthModal(t)}
-      />
-      <PlaceModal
-        open={placeModalOpen}
-        place={editingPlace}
-        onClose={closePlaceModal}
-        onSaved={() => {
-          closePlaceModal();
-          void loadPlaces();
-        }}
-        onDeleted={() => {
-          closePlaceModal();
-          void loadPlaces();
-        }}
-      />
+      {authModal && (
+        <Suspense fallback={null}>
+          <LoginModal
+            type={authModal}
+            onClose={() => setAuthModal(null)}
+            onSuccess={(u) => {
+              setUser(u);
+              setAuthModal(null);
+              showToast('Вы успешно вошли в систему');
+            }}
+            onSwitch={(t) => setAuthModal(t)}
+          />
+        </Suspense>
+      )}
+      {placeModalOpen && (
+        <Suspense fallback={null}>
+          <PlaceModal
+            open={placeModalOpen}
+            place={editingPlace}
+            onClose={closePlaceModal}
+            onSaved={() => {
+              closePlaceModal();
+              void loadPlaces();
+            }}
+            onDeleted={() => {
+              closePlaceModal();
+              void loadPlaces();
+            }}
+          />
+        </Suspense>
+      )}
     </AppContext.Provider>
   );
 }
 
-function Shell() {
+function Shell({ eraWave }: { eraWave: EraWaveState | null }) {
+  const { currentLayer } = useApp();
   const location = useLocation();
-  const isMap = location.pathname === '/';
+  const isMap = location.pathname.startsWith('/map');
+  const isHistory = currentLayer === 'history';
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell ${isMap ? 'is-map-page' : 'is-editorial-page'}`}
+      data-era={isMap ? currentLayer : 'today'}
+    >
+      <a href="#main-content" className="skip-link">
+        Перейти к основному содержимому
+      </a>
+
+      {/* Lightweight archival vignette active only on Map in History era */}
+      {isMap && isHistory && <div className="archive-grain-overlay" aria-hidden="true" />}
+
+      {/* GPU-composited circular Time-Wave Ripple on Map Era Switch */}
+      {isMap && eraWave && (
+        <div
+          key={eraWave.id}
+          aria-hidden="true"
+          className="era-wave-ripple"
+          style={
+            {
+              '--wave-x': eraWave.x,
+              '--wave-y': eraWave.y,
+              background:
+                eraWave.era === 'history'
+                  ? 'radial-gradient(circle, rgba(179,38,30,0.42) 0%, rgba(166,124,82,0.28) 55%, rgba(242,237,227,0.12) 100%)'
+                  : 'radial-gradient(circle, rgba(28,26,23,0.34) 0%, rgba(92,86,77,0.18) 55%, rgba(242,237,227,0.10) 100%)',
+            } as CSSProperties
+          }
+        />
+      )}
+
       <Topbar />
-      <Routes>
-        <Route path="/" element={<MapPage />} />
-        <Route path="/afisha" element={<AfishaPage />} />
-        <Route path="/routes" element={<RoutesPage />} />
-        <Route path="/favorites" element={<FavoritesPage />} />
-        <Route path="/my-places" element={<MyPlacesPage />} />
-      </Routes>
+
+      <Suspense fallback={<div className="min-h-[60svh] flex-1 bg-background" />}>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/map" element={<MapPage />} />
+          <Route path="/afisha" element={<AfishaPage />} />
+          <Route path="/routes" element={<RoutesPage />} />
+          <Route path="/favorites" element={<FavoritesPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/my-places" element={<MyPlacesPage />} />
+        </Routes>
+      </Suspense>
     </div>
   );
 }

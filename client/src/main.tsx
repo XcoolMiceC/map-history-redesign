@@ -1,14 +1,30 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, HashRouter } from 'react-router-dom';
 import { App } from './App';
-import { AdminApp } from './admin/AdminApp';
 import './styles.css';
 
-const isAdmin = window.location.pathname.startsWith('/admin');
+const AdminApp = lazy(() =>
+  import('./admin/AdminApp').then((m) => ({ default: m.AdminApp })),
+);
+
+const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true';
+const isAdmin = !isStaticDemo && window.location.pathname.startsWith('/admin');
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {isAdmin ? <AdminApp /> : <BrowserRouter><App /></BrowserRouter>}
+    {isAdmin ? (
+      <Suspense fallback={null}>
+        <AdminApp />
+      </Suspense>
+    ) : isStaticDemo ? (
+      <HashRouter>
+        <App />
+      </HashRouter>
+    ) : (
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    )}
   </React.StrictMode>,
 );

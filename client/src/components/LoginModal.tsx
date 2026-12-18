@@ -1,6 +1,8 @@
-import { useState } from 'react';
-import { api } from '../api';
-import type { User } from '../types';
+import { useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { Loader2, Lock, Mail, ShieldCheck, User as UserIcon, X } from 'lucide-react';
+import { api } from '@/api';
+import type { User } from '@/types';
 
 interface Props {
   type: 'login' | 'register' | null;
@@ -10,11 +12,21 @@ interface Props {
 }
 
 export function LoginModal({ type, onClose, onSuccess, onSwitch }: Props) {
+  const reduced = useReducedMotion();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!type) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [type, onClose]);
 
   if (!type) return null;
 
@@ -49,106 +61,159 @@ export function LoginModal({ type, onClose, onSuccess, onSwitch }: Props) {
     setLoading(false);
 
     if (result.ok) {
-      let user: User | undefined;
-      if (isLogin) {
-        user = (result.data as { user?: User }).user;
-      } else {
-        user = (result.data as { user: User }).user;
+      const user = (result.data as { user?: User }).user;
+      if (user) {
+        reset();
+        onSuccess(user);
       }
-      if (user) onSuccess(user);
     } else {
-      setError((result.data as { error?: string }).error || 'Ошибка');
+      setError((result.data as { error?: string }).error || 'Сервер авторизации сейчас недоступен');
     }
   };
 
   return (
     <div
-      className="modal-backdrop open"
       role="dialog"
       aria-modal="true"
+      aria-label={isLogin ? 'Вход в аккаунт' : 'Регистрация аккаунта'}
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-primary/55 p-4 backdrop-blur-sm"
     >
-      <div className="modal-card">
-        <div className="modal-head">
-          <h2 className="modal-title">{isLogin ? 'Вход' : 'Регистрация'}</h2>
-          <button className="modal-close" onClick={handleClose} aria-label="Закрыть">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
+      <motion.div
+        initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
+        animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: reduced ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] }}
+        className="relative w-full max-w-[430px] overflow-hidden rounded-3xl border border-border bg-card p-6 text-foreground shadow-2xl sm:p-7"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-border bg-background p-1.5">
+              <img
+                src={`${import.meta.env.BASE_URL}images/logo.webp`}
+                alt=""
+                className="size-full object-contain"
+              />
+            </span>
+            <div>
+              <div className="font-mono text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                Культурный Челябинск
+              </div>
+              <h2 className="font-display text-3xl leading-none font-semibold text-foreground">
+                {isLogin ? 'Вход' : 'Регистрация'}
+              </h2>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Закрыть"
+            className="grid size-10 cursor-pointer place-items-center rounded-full border border-border bg-background text-foreground transition-colors hover:border-foreground"
+          >
+            <X className="size-4" />
           </button>
         </div>
-        <p className="modal-sub">
-          {isLogin
-            ? 'Войдите в свой аккаунт, чтобы добавлять собственные метки'
-            : 'Создайте аккаунт, чтобы добавлять свои метки на карту'}
-        </p>
-        <form className="form-stack" onSubmit={handleSubmit}>
-          {!isLogin && (
-            <input
-              type="text"
-              className="form-field"
-              placeholder="Ваше имя"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          )}
-          <input
-            type="email"
-            className="form-field"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <input
-            type="password"
-            className="form-field"
-            placeholder={isLogin ? 'Пароль' : 'Пароль (минимум 6 символов)'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          {error && <div className="form-error">{error}</div>}
-          <button type="submit" className="btn-submit" disabled={loading}>
-            {loading ? 'Загрузка...' : isLogin ? 'Войти' : 'Зарегистрироваться'}
+
+        <div className="mt-5 grid grid-cols-2 rounded-full bg-muted p-1">
+          <button
+            type="button"
+            onClick={() => handleSwitch('login')}
+            className={`min-h-[38px] cursor-pointer rounded-full py-2 text-xs font-bold transition-all ${
+              isLogin
+                ? 'bg-card text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Войти
           </button>
-        </form>
-        <p style={{ marginTop: 16, textAlign: 'center', fontSize: 14, color: 'var(--ink-muted)' }}>
-          {isLogin ? (
-            <>
-              Нет аккаунта?{' '}
-              <a
-                href="#"
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleSwitch('register');
-                }}
-                style={{ color: 'var(--tab-today)', textDecoration: 'none', fontWeight: 600 }}
-              >
-                Зарегистрируйтесь
-              </a>
-            </>
-          ) : (
-            <>
-              Уже есть аккаунт?{' '}
-              <a
-                href="#"
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleSwitch('login');
-                }}
-                style={{ color: 'var(--tab-today)', textDecoration: 'none', fontWeight: 600 }}
-              >
-                Войдите
-              </a>
-            </>
-          )}
+          <button
+            type="button"
+            onClick={() => handleSwitch('register')}
+            className={`min-h-[38px] cursor-pointer rounded-full py-2 text-xs font-bold transition-all ${
+              !isLogin
+                ? 'bg-card text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Создать аккаунт
+          </button>
+        </div>
+
+        <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+          {isLogin
+            ? 'Войдите в свой аккаунт, чтобы сохранять избранное и добавлять авторские метки на карту города.'
+            : 'Создайте аккаунт горожанина, чтобы делиться архивными снимками и культурными точками Челябинска.'}
         </p>
-      </div>
+
+        <form className="mt-5 flex flex-col gap-3" onSubmit={handleSubmit}>
+          {!isLogin && (
+            <div className="relative">
+              <UserIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="Ваше имя"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                className="min-h-[44px] w-full rounded-xl border border-border bg-background py-2.5 pr-3.5 pl-10 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none sm:text-sm"
+              />
+            </div>
+          )}
+
+          <div className="relative">
+            <Mail className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="email"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              className="min-h-[44px] w-full rounded-xl border border-border bg-background py-2.5 pr-3.5 pl-10 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none sm:text-sm"
+            />
+          </div>
+
+          <div className="relative">
+            <Lock className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="password"
+              placeholder={isLogin ? 'Пароль' : 'Пароль (минимум 6 символов)'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              minLength={isLogin ? undefined : 6}
+              className="min-h-[44px] w-full rounded-xl border border-border bg-background py-2.5 pr-3.5 pl-10 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none sm:text-sm"
+            />
+          </div>
+
+          {error && (
+            <div className="rounded-xl border border-accent/40 bg-accent/10 px-3.5 py-2.5 text-xs font-semibold text-accent">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="mt-1 inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary py-3 text-sm font-bold text-primary-foreground shadow-sm transition-opacity hover:opacity-92 disabled:opacity-55"
+          >
+            {loading && <Loader2 className="size-4 animate-spin" />}
+            <span>
+              {loading
+                ? 'Загрузка…'
+                : isLogin
+                  ? 'Войти на портал'
+                  : 'Зарегистрироваться'}
+            </span>
+          </button>
+
+          <div className="mt-1 flex items-center justify-center gap-1.5 font-mono text-[10px] text-muted-foreground">
+            <ShieldCheck className="size-3.5 text-accent" aria-hidden="true" />
+            <span>JWT-токен · HttpOnly Cookie · CSRF</span>
+          </div>
+        </form>
+      </motion.div>
     </div>
   );
 }

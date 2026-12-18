@@ -1,15 +1,22 @@
 import { createContext, useContext } from 'react';
-import type { Place, User } from './types';
+import type { LayerKey, Place, User } from './types';
+
+export interface WaveOrigin {
+  x: number;
+  y: number;
+}
 
 export interface AppState {
   user: User | null;
   setUser: (user: User | null) => void;
   currentPage: string;
   navigateTo: (page: string) => void;
-  currentLayer: 'today' | 'history';
-  setLayer: (layer: 'today' | 'history') => void;
+  currentLayer: LayerKey;
+  setLayer: (layer: LayerKey, origin?: WaveOrigin) => void;
+  activeYear: number;
+  setActiveYear: (year: number, origin?: WaveOrigin) => void;
   currentPlaceId: string | null;
-  selectPlace: (placeId: string) => void;
+  selectPlace: (placeId: string | null) => void;
   openAuthModal: (type: 'login' | 'register') => void;
   openPlaceModal: (place?: Place | null) => void;
   closePlaceModal: () => void;

@@ -1,129 +1,337 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useApp } from '../context';
-import { api } from '../api';
-import { showToast } from '../utils';
+import {
+  Bookmark,
+  Calendar,
+  Compass,
+  Heart,
+  Home,
+  Info,
+  LogIn,
+  LogOut,
+  Map as MapIcon,
+  MapPinPlus,
+  Menu,
+  Shield,
+  X,
+} from 'lucide-react';
+import { useApp } from '@/context';
+import { api } from '@/api';
+import { showToast } from '@/utils';
 
-const NAV_TABS = [
-  { id: 'map', path: '/', label: 'Карта' },
-  { id: 'afisha', path: '/afisha', label: 'Афиша' },
-  { id: 'routes', path: '/routes', label: 'Маршруты' },
-  { id: 'favorites', path: '/favorites', label: 'Избранное' },
+const NAV_ITEMS = [
+  { id: 'home', path: '/', label: 'Главная', icon: Home },
+  { id: 'map', path: '/map', label: 'Карта', icon: MapIcon },
+  { id: 'afisha', path: '/afisha', label: 'Афиша', icon: Calendar },
+  { id: 'routes', path: '/routes', label: 'Маршруты', icon: Compass },
+  { id: 'favorites', path: '/favorites', label: 'Избранное', icon: Heart },
+  { id: 'about', path: '/about', label: 'О нас', icon: Info },
 ];
 
 export function Topbar() {
-  const { user, setUser, openAuthModal, openPlaceModal, navigateTo, currentPage } = useApp();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const { user, setUser, favorites, openAuthModal, openPlaceModal, navigateTo } = useApp();
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
 
-  const activeTab = location.pathname === '/' ? 'map' : location.pathname.replace('/', '');
+  const isOverlay = location.pathname === '/' || location.pathname.startsWith('/map');
+
+  const activeId =
+    location.pathname === '/'
+      ? 'home'
+      : location.pathname.startsWith('/map')
+        ? 'map'
+        : location.pathname.startsWith('/afisha')
+          ? 'afisha'
+          : location.pathname.startsWith('/routes')
+            ? 'routes'
+            : location.pathname.startsWith('/favorites')
+              ? 'favorites'
+              : location.pathname.startsWith('/about')
+                ? 'about'
+                : '';
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setUserMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen && !userMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+        setUserMenuOpen(false);
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [mobileMenuOpen, userMenuOpen]);
 
   const handleLogout = async () => {
     await api.auth.logout();
     setUser(null);
-    setMenuOpen(false);
+    setUserMenuOpen(false);
+    setMobileMenuOpen(false);
     showToast('Вы вышли из системы');
     navigate('/');
   };
 
+  const isStaff = user?.role === 'admin' || user?.role === 'moderator';
+
   return (
-    <header className="topbar">
-      <a
-        href="/"
-        className="brand"
-        onClick={(e) => {
-          e.preventDefault();
-          navigate('/');
-        }}
-      >
-        <svg className="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <path
-            d="M16 4C9.4 4 4 9.4 4 16C4 22.6 9.4 28 16 28C21.5 28 26 23.5 26 18C26 13.6 22.4 10 18 10C14.7 10 12 12.7 12 16C12 18.2 13.8 20 16 20C17.7 20 19 18.7 19 17"
-            stroke="#292727"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-        </svg>
-        <div>
-          <div className="brand-text">Культурный Челябинск</div>
-          <div className="brand-sub">Культурная столица · 2027</div>
-        </div>
-      </a>
+    <header className={`site-header-wrap ${isOverlay ? 'is-overlay' : ''}`}>
+      <div className="site-header">
+        <a
+          href="/"
+          className="brand"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('/');
+          }}
+        >
+          <span className="brand-logo-box" aria-hidden="true">
+            <img
+              src={`${import.meta.env.BASE_URL}images/logo.webp`}
+              alt=""
+              className="brand-logo-img"
+            />
+          </span>
+          <span className="brand-copy">
+            <span className="brand-text">Культурный Челябинск</span>
+            <span className="brand-sub">Культурная столица · 2027</span>
+          </span>
+        </a>
 
-      <nav className="nav-tabs" aria-label="Разделы приложения">
-        {NAV_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            className={`nav-tab ${activeTab === tab.id ? 'active' : ''}`}
-            onClick={() => navigate(tab.path)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </nav>
-
-      <div className="topbar-actions">
-        {!user ? (
-          <div style={{ display: 'flex', gap: 12 }}>
-            <button className="btn-secondary" onClick={() => openAuthModal('login')}>
-              Войти
-            </button>
-            <button className="btn-primary" onClick={() => openAuthModal('register')}>
-              Регистрация
-            </button>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <button className="btn-primary" onClick={() => openPlaceModal(null)}>
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+        <nav className="header-nav" aria-label="Основная навигация">
+          {NAV_ITEMS.map((item) => {
+            const isActive = activeId === item.id;
+            const showBadge = item.id === 'favorites' && favorites.length > 0;
+            return (
+              <a
+                key={item.id}
+                href={item.path}
+                aria-current={isActive ? 'page' : undefined}
+                className={`header-nav-link ${isActive ? 'is-active' : ''}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate(item.path);
+                }}
               >
-                <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10z" />
-                <circle cx="12" cy="11" r="2" />
-              </svg>
-              Добавить метку
+                <span>{item.label}</span>
+                {showBadge && (
+                  <span className={`header-nav-badge ${isActive ? 'is-active' : ''}`}>
+                    {favorites.length}
+                  </span>
+                )}
+              </a>
+            );
+          })}
+        </nav>
+
+        <div className="header-actions">
+          <button
+            type="button"
+            className="header-pin-btn"
+            onClick={() => openPlaceModal(null)}
+            title="Поставить метку на карте"
+            aria-label="Поставить метку на карте"
+          >
+            <MapPinPlus className="size-4 text-accent" aria-hidden="true" />
+            <span className="header-pin-label">Метка</span>
+          </button>
+
+          {!user ? (
+            <button
+              type="button"
+              className="header-auth-btn"
+              onClick={() => openAuthModal('login')}
+            >
+              <LogIn className="size-4" aria-hidden="true" />
+              <span>Войти</span>
             </button>
-            <div className="user-dropdown" style={{ position: 'relative' }}>
-              <button className="user-avatar" onClick={() => setMenuOpen((v) => !v)}>
-                <span>{user.name}</span>
-              </button>
-              {menuOpen && (
-                <div className="user-dropdown-menu open">
-                  <a
-                    href="#"
-                    className="dropdown-item"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setMenuOpen(false);
-                      navigateTo('my-places');
-                    }}
-                  >
-                    Мои метки
-                  </a>
-                  <a
-                    href="#"
-                    className="dropdown-item"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      void handleLogout();
-                    }}
-                  >
-                    Выйти
-                  </a>
-                </div>
-              )}
+          ) : (
+            <div ref={userMenuRef} className="header-user-group">
+              <div className="user-dropdown">
+                <button
+                  type="button"
+                  className="user-avatar"
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setUserMenuOpen((v) => !v)}
+                >
+                  <span className="user-avatar-dot" aria-hidden="true">
+                    {user.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="max-w-[100px] truncate">{user.name}</span>
+                </button>
+                {userMenuOpen && (
+                  <div className="user-dropdown-menu open" role="menu">
+                    <button
+                      type="button"
+                      className="dropdown-item"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        navigateTo('my-places');
+                      }}
+                    >
+                      <Bookmark className="size-4 text-accent" aria-hidden="true" />
+                      <span>Мои метки</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="dropdown-item"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        navigateTo('favorites');
+                      }}
+                    >
+                      <Heart className="size-4 text-accent" aria-hidden="true" />
+                      <span>Избранное</span>
+                    </button>
+                    {isStaff && (
+                      <a
+                        href="/admin"
+                        className="dropdown-item"
+                        onClick={() => setUserMenuOpen(false)}
+                      >
+                        <Shield className="size-4 text-accent" aria-hidden="true" />
+                        <span>Админка</span>
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      className="dropdown-item"
+                      onClick={() => {
+                        void handleLogout();
+                      }}
+                    >
+                      <LogOut className="size-4 text-muted-foreground" aria-hidden="true" />
+                      <span>Выйти</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+
+          <button
+            type="button"
+            className="header-burger"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav-drawer"
+            aria-label={mobileMenuOpen ? 'Закрыть меню' : 'Открыть меню'}
+            onClick={() => setMobileMenuOpen((v) => !v)}
+          >
+            {mobileMenuOpen ? (
+              <X className="size-5" aria-hidden="true" />
+            ) : (
+              <Menu className="size-5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
+
+      {mobileMenuOpen && (
+        <nav
+          id="mobile-nav-drawer"
+          className="mobile-nav-drawer"
+          aria-label="Мобильная навигация"
+        >
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeId === item.id;
+            const showBadge = item.id === 'favorites' && favorites.length > 0;
+            return (
+              <a
+                key={item.id}
+                href={item.path}
+                aria-current={isActive ? 'page' : undefined}
+                className={`mobile-nav-link ${isActive ? 'is-active' : ''}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate(item.path);
+                }}
+              >
+                <span className="flex items-center gap-3">
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  <span>{item.label}</span>
+                </span>
+                {showBadge && (
+                  <span className={`header-nav-badge ${isActive ? 'is-active' : ''}`}>
+                    {favorites.length}
+                  </span>
+                )}
+              </a>
+            );
+          })}
+
+          {user && (
+            <a
+              href="/my-places"
+              className={`mobile-nav-link ${location.pathname === '/my-places' ? 'is-active' : ''}`}
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/my-places');
+              }}
+            >
+              <span className="flex items-center gap-3">
+                <Bookmark className="size-4 shrink-0" aria-hidden="true" />
+                <span>Мои метки</span>
+              </span>
+            </a>
+          )}
+
+          <div className="mobile-nav-divider" />
+
+          <div className="mobile-nav-user-actions">
+            <button
+              type="button"
+              className="mobile-nav-secondary"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                openPlaceModal(null);
+              }}
+            >
+              Поставить метку на карте
+            </button>
+
+            {!user ? (
+              <button
+                type="button"
+                className="mobile-nav-cta"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  openAuthModal('login');
+                }}
+              >
+                Войти в аккаунт
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="mobile-nav-secondary"
+                onClick={() => {
+                  void handleLogout();
+                }}
+              >
+                Выйти ({user.name})
+              </button>
+            )}
+          </div>
+        </nav>
+      )}
     </header>
   );
 }
