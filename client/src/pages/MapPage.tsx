@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Map, ObjectManager, Polyline, YMaps, ZoomControl } from '@pbe/react-yandex-maps';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
   BookOpen,
@@ -24,8 +24,8 @@ import {
 import { useApp } from '@/context';
 import type { LayerKey, Place, Route as CulturalRoute } from '@/types';
 import { api } from '@/api';
-import { debounce, showToast } from '@/utils';
-import { getCategoryLabel, getMarkerIcon, MAP_FILTERS } from '@/lib/markers';
+import { showToast } from '@/utils';
+import { getMarkerIcon, MAP_FILTERS } from '@/lib/markers';
 import { EraTimelineScrubber } from '@/components/effects/EraTimelineScrubber';
 import { GradualBlur } from '@/components/effects/GradualBlur';
 import { ScrollJourneyLine } from '@/components/effects/ScrollJourneyLine';
@@ -37,6 +37,95 @@ const StoryDrawer = lazy(() =>
 type SheetMode = 'collapsed' | 'list' | 'detail';
 
 const INITIAL_CENTER: [number, number] = [55.1644, 61.4065];
+const YMAPS_QUERY = { apikey: '', lang: 'ru_RU' as const };
+const MAP_DEFAULT_STATE = { center: INITIAL_CENTER, zoom: 14 };
+const MAP_OPTIONS = { suppressMapOpenBlock: true };
+const OM_OPTIONS = { clusterize: false, geoObjectOpenBalloonOnClick: false };
+const OM_OBJECTS = { preset: 'islands#icon' };
+const ZOOM_CONTROL_OPTIONS = { size: 'small' as const, position: { right: 16, bottom: 44 } };
+
+function useIsDesktop(): boolean {
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true,
+  );
+
+  useEffect(() => {
+    const mql = window.matchMedia('(min-width: 1024px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
+  return isDesktop;
+}
+
+interface YandexMapCanvasProps {
+  features: Array<{
+    type: string;
+    id: string;
+    geometry: { type: string; coordinates: [number, number] };
+    properties: { placeId: string; hintContent: string };
+    options: {
+      iconLayout: string;
+      iconImageHref: string;
+      iconImageSize: number[];
+      iconImageOffset: number[];
+    };
+  }>;
+  routeOpen: boolean;
+  routePolylineCoords: [number, number][];
+  activeColor: string;
+  onMapRef: (map: ymaps.Map | null) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onOmRef: (om: any) => void;
+}
+
+const YandexMapCanvas = memo(function YandexMapCanvas({
+  features,
+  routeOpen,
+  routePolylineCoords,
+  activeColor,
+  onMapRef,
+  onOmRef,
+}: YandexMapCanvasProps) {
+  const polylineOptions = useMemo(
+    () => ({
+      strokeColor: activeColor,
+      strokeWidth: 5,
+      strokeOpacity: 0.9,
+      strokeStyle: 'shortdash',
+    }),
+    [activeColor],
+  );
+
+  return (
+    <div className="map-canvas-wrap">
+      <YMaps query={YMAPS_QUERY}>
+        <Map
+          defaultState={MAP_DEFAULT_STATE}
+          instanceRef={onMapRef}
+          width="100%"
+          height="100%"
+          options={MAP_OPTIONS}
+        >
+          <ObjectManager
+            instanceRef={onOmRef}
+            features={features}
+            options={OM_OPTIONS}
+            objects={OM_OBJECTS}
+          />
+
+          {routeOpen && routePolylineCoords.length >= 2 && (
+            <Polyline geometry={routePolylineCoords} options={polylineOptions} />
+          )}
+
+          <ZoomControl options={ZOOM_CONTROL_OPTIONS} />
+        </Map>
+      </YMaps>
+    </div>
+  );
+});
 
 export function MapPage() {
   const {
@@ -57,12 +146,30 @@ export function MapPage() {
 
   const location = useLocation();
   const reduced = useReducedMotion();
+  const isDesktop = useIsDesktop();
 
   const [search, setSearch] = useState('');
-  const [searchResults, setSearchResults] = useState<Place[] | null>(null);
   const [mapInstance, setMapInstance] = useState<ymaps.Map | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [objectManager, setObjectManager] = useState<any>(null);
+  const mapInstanceRef = useRef<ymaps.Map | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const omInstanceRef = useRef<any>(null);
+
+  const handleMapRef = useCallback((map: ymaps.Map | null) => {
+    if (map !== mapInstanceRef.current) {
+      mapInstanceRef.current = map;
+      setMapInstance(map);
+    }
+  }, []);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const handleOmRef = useCallback((om: any) => {
+    if (om !== omInstanceRef.current) {
+      omInstanceRef.current = om;
+      setObjectManager(om);
+    }
+  }, []);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [routeOpen, setRouteOpen] = useState(false);
@@ -105,20 +212,18 @@ export function MapPage() {
     }
   }, [routeOpen, route]);
 
-  useEffect(() => {
-    const handler = debounce(async () => {
-      if (!search.trim()) {
-        setSearchResults(null);
-        return;
-      }
-      const category = activeFilter === 'all' ? null : activeFilter;
-      const result = await api.places.getAll(category, search);
-      if (result.ok) setSearchResults(result.data);
-    }, 280);
-    handler();
-  }, [search, activeFilter]);
-
-  const displayedPlaces = searchResults ?? places;
+  const displayedPlaces = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return places;
+    return places.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) ||
+        p.shortTitle.toLowerCase().includes(q) ||
+        p.address.toLowerCase().includes(q) ||
+        (p.today?.desc || '').toLowerCase().includes(q) ||
+        (p.history?.desc || '').toLowerCase().includes(q),
+    );
+  }, [places, search]);
 
   useEffect(() => {
     if (focusPlace && mapInstance) {
@@ -213,20 +318,26 @@ export function MapPage() {
     return seenCoords;
   }, [routeOpen, route, places]);
 
-  const handleSelectPlace = (place: Place) => {
-    setRouteOpen(false);
-    selectPlace(place.id);
-    mapInstance?.setCenter(place.coords, 16, { duration: 380 });
-  };
+  const handleSelectPlace = useCallback(
+    (place: Place) => {
+      setRouteOpen(false);
+      selectPlace(place.id);
+      mapInstance?.setCenter(place.coords, 16, { duration: 380 });
+    },
+    [mapInstance, selectPlace],
+  );
 
-  const handleFavoriteClick = (placeId: string) => {
-    const adding = !favorites.includes(placeId);
-    toggleFavorite(placeId);
-    if (adding) {
-      setHeartBurstId(placeId);
-      window.setTimeout(() => setHeartBurstId(null), 550);
-    }
-  };
+  const handleFavoriteClick = useCallback(
+    (placeId: string) => {
+      const adding = !favorites.includes(placeId);
+      toggleFavorite(placeId);
+      if (adding) {
+        setHeartBurstId(placeId);
+        window.setTimeout(() => setHeartBurstId(null), 550);
+      }
+    },
+    [favorites, toggleFavorite],
+  );
 
   const layerData = currentPlace ? currentPlace[currentLayer as LayerKey] : null;
   const hasTodayImg = !!currentPlace?.images?.today;
@@ -238,50 +349,25 @@ export function MapPage() {
   const useSyntheticSepia = isHistory && !hasHistoryImg && hasTodayImg;
 
   return (
+    <MotionConfig reducedMotion="user">
     <main
       id="main-content"
       className="relative h-full w-full flex-1 overflow-hidden"
       aria-label="Интерактивная карта «Культурный Челябинск 2027»"
     >
-      {/* 1. Full-Bleed Yandex Map Canvas with Smooth Sepia Archive Transition */}
-      <div className="map-canvas-wrap">
-        <YMaps query={{ apikey: '', lang: 'ru_RU' }}>
-          <Map
-            defaultState={{ center: INITIAL_CENTER, zoom: 14 }}
-            instanceRef={(map) => setMapInstance(map)}
-            width="100%"
-            height="100%"
-            options={{ suppressMapOpenBlock: true }}
-          >
-            <ObjectManager
-              instanceRef={setObjectManager}
-              features={features}
-              options={{
-                clusterize: false,
-                geoObjectOpenBalloonOnClick: false,
-              }}
-              objects={{ preset: 'islands#icon' }}
-            />
+      {/* 1. Full-Bleed Yandex Map Canvas (memoized to prevent re-renders on UI state changes) */}
+      <YandexMapCanvas
+        features={features}
+        routeOpen={routeOpen}
+        routePolylineCoords={routePolylineCoords}
+        activeColor={activeColor}
+        onMapRef={handleMapRef}
+        onOmRef={handleOmRef}
+      />
 
-            {routeOpen && routePolylineCoords.length >= 2 && (
-              <Polyline
-                geometry={routePolylineCoords}
-                options={{
-                  strokeColor: activeColor,
-                  strokeWidth: 5,
-                  strokeOpacity: 0.9,
-                  strokeStyle: 'shortdash',
-                }}
-              />
-            )}
-
-            <ZoomControl options={{ size: 'small', position: { right: 16, bottom: 44 } }} />
-          </Map>
-        </YMaps>
-      </div>
-
-      {/* 2. Desktop Left Collapsible Island (lg+ >= 1024px) */}
-      <div className="pointer-events-none fixed top-[96px] bottom-5 left-4 z-30 hidden lg:flex">
+      {/* 2. Desktop Left Collapsible Island (mounted only on lg+ >= 1024px) */}
+      {isDesktop && (
+      <div className="pointer-events-none fixed top-[96px] bottom-5 left-4 z-30 flex">
         <AnimatePresence mode="wait" initial={false}>
           {sidebarCollapsed ? (
             <motion.button
@@ -292,7 +378,7 @@ export function MapPage() {
               exit={{ opacity: 0, x: -16 }}
               transition={{ duration: reduced ? 0 : 0.22 }}
               onClick={() => setSidebarCollapsed(false)}
-              className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2 self-start rounded-full border border-border bg-card/96 px-4 text-xs font-bold text-foreground shadow-lg backdrop-blur-[8px] transition-colors hover:border-foreground/50"
+              className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2 self-start rounded-full border border-border bg-card px-4 text-xs font-bold text-foreground shadow-lg transition-colors hover:border-foreground/50"
             >
               <PanelLeftOpen className="size-4 text-accent" aria-hidden="true" />
               <span>Список мест ({displayedPlaces.length})</span>
@@ -305,7 +391,7 @@ export function MapPage() {
               exit={reduced ? { opacity: 0 } : { opacity: 0, x: -24 }}
               transition={{ duration: reduced ? 0 : 0.28, ease: [0.16, 1, 0.3, 1] }}
               aria-label="Поиск и список культурных мест"
-              className="pointer-events-auto flex w-[296px] flex-col overflow-hidden rounded-3xl border border-border bg-card/98 shadow-[0_20px_48px_-16px_rgba(28,26,23,0.22)] backdrop-blur-[8px] [contain:layout_paint] xl:w-[332px]"
+              className="pointer-events-auto flex w-[296px] flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-[0_20px_48px_-16px_rgba(28,26,23,0.22)] [contain:layout_paint] xl:w-[332px]"
             >
               <div className="flex items-center gap-2 border-b border-border/80 p-3.5">
                 <div className="relative flex-1">
@@ -405,6 +491,9 @@ export function MapPage() {
                           <img
                             src={getMarkerIcon(place.category)}
                             alt=""
+                            width={32}
+                            height={32}
+                            decoding="async"
                             className="mt-0.5 size-8 shrink-0 transition-transform duration-200 group-hover:scale-105"
                           />
                           <div className="min-w-0 flex-1">
@@ -464,8 +553,10 @@ export function MapPage() {
           )}
         </AnimatePresence>
       </div>
+      )}
 
       {/* 4. Desktop Right Floating Landmark Card (lg+) */}
+      {isDesktop && (
       <AnimatePresence>
         {currentPlace && !routeOpen && (
           <motion.article
@@ -475,13 +566,16 @@ export function MapPage() {
             exit={reduced ? { opacity: 0 } : { opacity: 0, x: 20, scale: 0.98 }}
             transition={{ duration: reduced ? 0 : 0.28, ease: [0.16, 1, 0.3, 1] }}
             aria-label={currentPlace.title}
-            className="fixed top-[96px] right-4 z-30 hidden max-h-[calc(100dvh-176px)] w-[336px] flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-[0_22px_54px_-16px_rgba(28,26,23,0.26)] [contain:layout_paint] lg:flex xl:w-[372px]"
+            className="fixed top-[96px] right-4 z-30 flex max-h-[calc(100dvh-176px)] w-[336px] flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-[0_22px_54px_-16px_rgba(28,26,23,0.26)] [contain:layout_paint] xl:w-[372px]"
           >
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
               <div className="flex min-w-0 items-center gap-2">
                 <img
                   src={getMarkerIcon(currentPlace.category)}
                   alt=""
+                  width={24}
+                  height={24}
+                  decoding="async"
                   className="size-6 shrink-0"
                 />
                 <span
@@ -582,6 +676,7 @@ export function MapPage() {
           </motion.article>
         )}
       </AnimatePresence>
+      )}
 
       {/* 5. Cultural Route Drawer with ScrollJourneyLine + Live Yandex Polyline */}
       <AnimatePresence>
@@ -666,14 +761,16 @@ export function MapPage() {
       </AnimatePresence>
 
       {/* 6. Desktop Bottom-Center Two-Era Switcher */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 hidden justify-center px-4 lg:flex">
+      {isDesktop && (
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">
         <EraTimelineScrubber currentLayer={currentLayer} onSelectLayer={setLayer} />
       </div>
+      )}
 
       {/* 7. Mobile & Tablet Swipeable Bottom Sheet (< 1024px) */}
-      <div className="pointer-events-none fixed inset-x-2.5 bottom-[max(12px,env(safe-area-inset-bottom))] z-30 sm:inset-x-4 lg:hidden">
+      {!isDesktop && (
+      <div className="pointer-events-none fixed inset-x-2.5 bottom-[max(12px,env(safe-area-inset-bottom))] z-30 sm:inset-x-4">
         <motion.section
-          layout
           drag="y"
           dragConstraints={{ top: 0, bottom: 0 }}
           dragElastic={0.18}
@@ -685,7 +782,7 @@ export function MapPage() {
             }
           }}
           aria-label="Мобильная панель мест на карте"
-          className="pointer-events-auto flex flex-col overflow-hidden rounded-3xl border border-border bg-card/98 shadow-[0_18px_46px_-14px_rgba(28,26,23,0.3)] backdrop-blur-[8px] [contain:layout_paint]"
+          className="pointer-events-auto flex flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-[0_18px_46px_-14px_rgba(28,26,23,0.3)] [contain:layout_paint]"
         >
           <div className="flex flex-col items-center px-3 pt-2 pb-2.5">
             <span aria-hidden="true" className="mb-2 h-1 w-10 rounded-full bg-border" />
@@ -905,7 +1002,14 @@ export function MapPage() {
                           }}
                           className="flex min-h-[52px] w-full cursor-pointer items-center gap-3 rounded-2xl border border-border/70 bg-background p-2.5 text-left"
                         >
-                          <img src={getMarkerIcon(place.category)} alt="" className="size-8 shrink-0" />
+                          <img
+                            src={getMarkerIcon(place.category)}
+                            alt=""
+                            width={32}
+                            height={32}
+                            decoding="async"
+                            className="size-8 shrink-0"
+                          />
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-xs font-bold text-foreground">
                               {place.shortTitle || place.title}
@@ -940,6 +1044,7 @@ export function MapPage() {
           </AnimatePresence>
         </motion.section>
       </div>
+      )}
 
       {/* 8. Lazy-loaded StoryDrawer */}
       {storyMounted && (
@@ -952,5 +1057,6 @@ export function MapPage() {
         </Suspense>
       )}
     </main>
+    </MotionConfig>
   );
 }

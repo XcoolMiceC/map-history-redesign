@@ -31,15 +31,14 @@ export function TextBlurReveal({
           key={`${idx}-${word}`}
           aria-hidden="true"
           variants={{
-            hidden: { opacity: 0, y: 12, filter: 'blur(8px)' },
+            hidden: { opacity: 0, y: 10 },
             visible: {
               opacity: 1,
               y: 0,
-              filter: 'blur(0px)',
-              transition: { duration: 0.45, delay: idx * 0.04, ease: [0.16, 1, 0.3, 1] },
+              transition: { duration: 0.36, delay: idx * 0.035, ease: [0.16, 1, 0.3, 1] },
             },
           }}
-          className="inline-block"
+          className="inline-block will-change-transform"
         >
           {word}
         </motion.span>

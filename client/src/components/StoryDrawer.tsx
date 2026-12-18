@@ -70,9 +70,9 @@ export function StoryDrawer({ place, open, onClose }: StoryDrawerProps) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: reduced ? 0 : 0.25 }}
+            transition={{ duration: reduced ? 0 : 0.2 }}
             onClick={onClose}
-            className="absolute inset-0 bg-primary/48 backdrop-blur-[4px]"
+            className="absolute inset-0 bg-primary/52"
           />
 
           <motion.aside
@@ -80,13 +80,16 @@ export function StoryDrawer({ place, open, onClose }: StoryDrawerProps) {
             animate={reduced ? { opacity: 1 } : { x: 0 }}
             exit={reduced ? { opacity: 0 } : { x: '100%' }}
             transition={{ type: 'spring', stiffness: 290, damping: 32 }}
-            className="relative z-10 flex h-full w-full max-w-[540px] flex-col overflow-hidden border-l border-border bg-background text-foreground shadow-2xl"
+            className="relative z-10 flex h-full w-full max-w-[540px] flex-col overflow-hidden border-l border-border bg-background text-foreground shadow-2xl will-change-transform"
           >
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-5 py-3.5">
               <div className="flex min-w-0 items-center gap-2.5">
                 <img
                   src={getMarkerIcon(place.category)}
                   alt=""
+                  width={28}
+                  height={28}
+                  decoding="async"
                   className="size-7 shrink-0"
                 />
                 <div className="min-w-0">

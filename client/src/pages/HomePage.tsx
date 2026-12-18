@@ -1,7 +1,9 @@
+import { memo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { prefetchMapPage } from '@/lib/prefetch';
 import { ScrollWaveHero } from '../components/ScrollWaveHero';
 
-export function HomePage() {
+export const HomePage = memo(function HomePage() {
   const navigate = useNavigate();
 
   return (
@@ -23,6 +25,8 @@ export function HomePage() {
               <button
                 type="button"
                 className="paper-btn-primary"
+                onMouseEnter={prefetchMapPage}
+                onFocus={prefetchMapPage}
                 onClick={() => navigate('/map')}
               >
                 Перейти к карте
@@ -33,4 +37,4 @@ export function HomePage() {
       </section>
     </main>
   );
-}
+});

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import type { LayerKey } from '@/types';
@@ -7,7 +8,7 @@ const ERA_OPTIONS: { layer: LayerKey; label: string; compactLabel: string }[] = 
   { layer: 'history', label: 'Что было раньше', compactLabel: 'Раньше' },
 ];
 
-export function EraTimelineScrubber({
+export const EraTimelineScrubber = memo(function EraTimelineScrubber({
   currentLayer,
   onSelectLayer,
   compact = false,
@@ -25,7 +26,7 @@ export function EraTimelineScrubber({
       role="tablist"
       aria-label="Переключение слоя времени на карте"
       className={cn(
-        'pointer-events-auto inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-card/96 p-1.5 shadow-lg backdrop-blur-[8px]',
+        'pointer-events-auto inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-card p-1.5 shadow-lg',
         compact && 'grid w-full grid-cols-2 p-1 shadow-none',
         className,
       )}
@@ -79,6 +80,6 @@ export function EraTimelineScrubber({
       })}
     </div>
   );
-}
+});
 
 export default EraTimelineScrubber;

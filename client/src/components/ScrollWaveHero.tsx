@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 
 type GL = WebGL2RenderingContext;
 
@@ -17,10 +17,25 @@ interface PhotoTex {
 
 function getGL(canvas: HTMLCanvasElement): GL | null {
   return canvas.getContext('webgl2', {
-    antialias: true,
+    antialias: false,
     alpha: false,
+    depth: false,
+    stencil: false,
+    preserveDrawingBuffer: false,
     powerPreference: 'high-performance',
   });
+}
+
+function isSoftwareWebGL(gl: GL): boolean {
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = String(
+      ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+    );
+    return /swiftshader|llvmpipe|software|basic render|mesa offscreen/i.test(renderer);
+  } catch {
+    return false;
+  }
 }
 
 function prefersReducedMotion(): boolean {
@@ -106,14 +121,24 @@ function loadPhoto(gl: GL, src: string, onReady: () => void): PhotoTex {
   return photo;
 }
 
-function fitCanvas(canvas: HTMLCanvasElement, maxDpr = 2): void {
+function fitCanvas(
+  canvas: HTMLCanvasElement,
+  maxDpr: number,
+  maxPixelsW: number,
+  maxPixelsH: number,
+): boolean {
   const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-  const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
-  const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  const rawW = Math.max(1, Math.round(canvas.clientWidth * dpr));
+  const rawH = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  const scale = Math.min(1, maxPixelsW / rawW, maxPixelsH / rawH);
+  const w = Math.max(1, Math.round(rawW * scale));
+  const h = Math.max(1, Math.round(rawH * scale));
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
+    return true;
   }
+  return false;
 }
 
 const VERTEX = `#version 300 es
@@ -169,6 +194,34 @@ float fbm(vec2 p) {
 void main() {
   vec2 uv = vUv;
   float p = clamp(uP, 0.0, 1.0);
+
+  // Fast-path when hero is at rest (0% or 100%): single texture fetch, zero noise ALU
+  if (p <= 0.0005) {
+    outColor = texture(uFrom, cover(uv, uBox, uFromSize));
+    return;
+  }
+  if (p >= 0.9995) {
+    outColor = texture(uTo, cover(uv, uBox, uToSize));
+    return;
+  }
+
+  // Wave sweeps smoothly from bottom to top as user scrolls down
+  float front = mix(1.30, -0.30, p);
+  float distToFront = uv.y - front;
+
+  // Outside the organic wave envelope (|organic + ripple| <= 0.121, smoothstep radius 0.24,
+  // shimmer band < 0.002 beyond 0.54): skip fbm/trig and sample only the visible texture
+  if (distToFront < -0.54) {
+    vec2 uvAOnly = (uv - 0.5) / (1.0 + 0.025 * p) + 0.5;
+    outColor = texture(uFrom, cover(uvAOnly, uBox, uFromSize));
+    return;
+  }
+  if (distToFront > 0.54) {
+    vec2 uvBOnly = (uv - 0.5) / (1.0 + 0.025 * (1.0 - p)) + 0.5;
+    outColor = texture(uTo, cover(uvBOnly, uBox, uToSize));
+    return;
+  }
+
   float aspect = uBox.x / max(1.0, uBox.y);
   vec2 sq = uv * vec2(aspect, 1.0);
 
@@ -177,17 +230,12 @@ void main() {
   float ripple = sin(uv.x * 4.2 + p * 3.6) * 0.032 + sin(uv.x * 8.4 - p * 2.2) * 0.014;
   float waveCoord = uv.y + organic + ripple;
 
-  // Wave sweeps smoothly from bottom to top as user scrolls down
-  float front = mix(1.30, -0.30, p);
   float mask = smoothstep(front - 0.24, front + 0.24, waveCoord);
 
   // Whisper-subtle shimmer refraction strictly along the moving frontier
   float band = exp(-pow((waveCoord - front) / 0.16, 2.0)) * sin(p * PI);
-  vec2 refractDir = vec2(
-    cos((organic + ripple) * 8.0),
-    sin((organic + ripple) * 8.0)
-  );
-  vec2 shift = refractDir * 0.018 * band;
+  float angle = (organic + ripple) * 8.0;
+  vec2 shift = vec2(cos(angle), sin(angle)) * 0.018 * band;
 
   // Very gentle depth drift as eras morph
   vec2 uvA = (uv - 0.5) / (1.0 + 0.025 * p) + 0.5 + shift;
@@ -204,13 +252,13 @@ void main() {
 const PAST_SRC = `${import.meta.env.BASE_URL}images/hero-past.jpg`;
 const PRESENT_SRC = `${import.meta.env.BASE_URL}images/hero-present.jpg`;
 
-export function ScrollWaveHero() {
+export const ScrollWaveHero = memo(function ScrollWaveHero() {
   const runwayRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const progressBarRef = useRef<HTMLSpanElement>(null);
+  const fallbackPastRef = useRef<HTMLImageElement>(null);
   const [plainFallback, setPlainFallback] = useState(false);
   const [era, setEra] = useState<'present' | 'past'>('present');
-  const [fallbackOpacity, setFallbackOpacity] = useState(0);
   const [restored, setRestored] = useState(0);
 
   useEffect(() => {
@@ -253,14 +301,19 @@ export function ScrollWaveHero() {
     };
     updateBar(currentP);
 
-    // Reduced-motion or non-WebGL2 clean CSS crossfade fallback
+    // Reduced-motion or non-WebGL2 clean CSS crossfade fallback (zero React re-renders on scroll)
     if (!gl) {
       setPlainFallback(true);
-      setFallbackOpacity(targetP);
+      const applyFallbackOpacity = (p: number) => {
+        if (fallbackPastRef.current) {
+          fallbackPastRef.current.style.opacity = String(p);
+        }
+      };
+      requestAnimationFrame(() => applyFallbackOpacity(targetP));
       const onScrollFallback = () => {
         const p = computeTarget();
         updateBar(p);
-        setFallbackOpacity(p);
+        applyFallbackOpacity(p);
       };
       const onResizeFallback = () => {
         measureRunway();
@@ -286,6 +339,13 @@ export function ScrollWaveHero() {
     canvas.addEventListener('webglcontextlost', onLost);
     canvas.addEventListener('webglcontextrestored', onRestored);
 
+    // Hardware GPUs render at crisp <=1.25 DPR (capped to 1920x1080 matching source photography);
+    // software rasterizers (e.g. SwiftShader when browser HW accel is disabled) drop to 960x540
+    const softRenderer = isSoftwareWebGL(gl);
+    const maxDpr = softRenderer ? 0.65 : 1.25;
+    const maxW = softRenderer ? 960 : 1920;
+    const maxH = softRenderer ? 540 : 1080;
+
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     const buffer = gl.createBuffer();
@@ -295,41 +355,66 @@ export function ScrollWaveHero() {
     gl.enableVertexAttribArray(aPos);
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
+    const uBoxLoc = program.u('uBox');
+    const uFromSizeLoc = program.u('uFromSize');
+    const uToSizeLoc = program.u('uToSize');
+    const uPLoc = program.u('uP');
+
     gl.useProgram(program.program);
     gl.uniform1i(program.u('uFrom'), 0);
     gl.uniform1i(program.u('uTo'), 1);
 
     let onScreen = true;
     let rafId = 0;
+    let resizeRafId = 0;
     let lastNow = 0;
+    let lastDrawnP = -1;
 
-    const draw = () => {
+    const syncViewport = () => {
       if (gl.isContextLost()) return;
-      fitCanvas(canvas);
+      fitCanvas(canvas, maxDpr, maxW, maxH);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.useProgram(program.program);
+      gl.uniform2f(uBoxLoc, canvas.width, canvas.height);
+      lastDrawnP = -1;
+    };
+
+    const draw = (force = false) => {
+      if (gl.isContextLost()) return;
+      if (!force && Math.abs(currentP - lastDrawnP) < 0.0004) return;
+      lastDrawnP = currentP;
+      gl.useProgram(program.program);
       gl.bindVertexArray(vao);
+      gl.uniform1f(uPLoc, currentP);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    };
+
+    const bindPhotosAndDraw = () => {
+      if (gl.isContextLost()) return;
+      gl.useProgram(program.program);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, photoPresent.tex);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, photoPast.tex);
-      gl.uniform2f(program.u('uBox'), canvas.width, canvas.height);
-      gl.uniform2f(program.u('uFromSize'), photoPresent.w, photoPresent.h);
-      gl.uniform2f(program.u('uToSize'), photoPast.w, photoPast.h);
-      gl.uniform1f(program.u('uP'), currentP);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.uniform2f(uFromSizeLoc, photoPresent.w, photoPresent.h);
+      gl.uniform2f(uToSizeLoc, photoPast.w, photoPast.h);
+      draw(true);
     };
 
-    const photoPast = loadPhoto(gl, PAST_SRC, draw);
-    const photoPresent = loadPhoto(gl, PRESENT_SRC, draw);
+    const photoPast = loadPhoto(gl, PAST_SRC, bindPhotosAndDraw);
+    const photoPresent = loadPhoto(gl, PRESENT_SRC, bindPhotosAndDraw);
+
+    // Initial viewport + texture setup once outside rAF (zero per-frame layout reflow)
+    syncViewport();
+    bindPhotosAndDraw();
 
     const tick = (now: number) => {
       const dt = lastNow ? Math.min(0.05, (now - lastNow) / 1000) : 1 / 60;
       lastNow = now;
       const diff = targetP - currentP;
-      if (Math.abs(diff) < 0.0005) {
+      if (Math.abs(diff) < 0.0015) {
         currentP = targetP;
-        draw();
+        draw(true);
         updateBar(currentP);
         rafId = 0;
         lastNow = 0;
@@ -358,11 +443,15 @@ export function ScrollWaveHero() {
     };
 
     const onResize = () => {
-      measureRunway();
-      fitCanvas(canvas);
-      targetP = computeTarget();
-      draw();
-      wake();
+      if (resizeRafId) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = 0;
+        measureRunway();
+        syncViewport();
+        targetP = computeTarget();
+        draw(true);
+        wake();
+      });
     };
 
     const onVisibility = () => {
@@ -373,7 +462,7 @@ export function ScrollWaveHero() {
       ([entry]) => {
         onScreen = entry.isIntersecting;
         if (onScreen) {
-          draw();
+          draw(true);
           wake();
         }
       },
@@ -387,10 +476,10 @@ export function ScrollWaveHero() {
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
     document.addEventListener('visibilitychange', onVisibility);
-    draw();
 
     return () => {
       cancelAnimationFrame(rafId);
+      cancelAnimationFrame(resizeRafId);
       io.disconnect();
       ro.disconnect();
       window.removeEventListener('scroll', onScroll);
@@ -442,12 +531,14 @@ export function ScrollWaveHero() {
               className="hero-fallback-img"
             />
             <img
+              ref={fallbackPastRef}
               src={PAST_SRC}
               alt=""
               width={800}
               height={533}
+              decoding="async"
               className="hero-fallback-img"
-              style={{ opacity: fallbackOpacity }}
+              style={{ opacity: 0 }}
             />
           </div>
         )}
@@ -499,4 +590,4 @@ export function ScrollWaveHero() {
       </div>
     </section>
   );
-}
+});

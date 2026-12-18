@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bookmark,
@@ -18,6 +18,7 @@ import {
 import { useApp } from '@/context';
 import { api } from '@/api';
 import { showToast } from '@/utils';
+import { prefetchMapPage } from '@/lib/prefetch';
 
 const NAV_ITEMS = [
   { id: 'home', path: '/', label: 'Главная', icon: Home },
@@ -28,7 +29,7 @@ const NAV_ITEMS = [
   { id: 'about', path: '/about', label: 'О нас', icon: Info },
 ];
 
-export function Topbar() {
+export const Topbar = memo(function Topbar() {
   const { user, setUser, favorites, openAuthModal, openPlaceModal, navigateTo } = useApp();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -103,6 +104,9 @@ export function Topbar() {
             <img
               src={`${import.meta.env.BASE_URL}images/logo.webp`}
               alt=""
+              width={32}
+              height={32}
+              decoding="async"
               className="brand-logo-img"
             />
           </span>
@@ -122,6 +126,8 @@ export function Topbar() {
                 href={item.path}
                 aria-current={isActive ? 'page' : undefined}
                 className={`header-nav-link ${isActive ? 'is-active' : ''}`}
+                onMouseEnter={item.id === 'map' ? prefetchMapPage : undefined}
+                onFocus={item.id === 'map' ? prefetchMapPage : undefined}
                 onClick={(e) => {
                   e.preventDefault();
                   navigate(item.path);
@@ -332,4 +338,4 @@ export function Topbar() {
       )}
     </header>
   );
-}
+});

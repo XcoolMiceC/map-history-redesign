@@ -9,16 +9,17 @@ import {
   type CSSProperties,
 } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { MotionConfig } from 'motion/react';
 import type { LayerKey, Place, User } from './types';
 import { api } from './api';
 import { AppContext, useApp, type AppState, type WaveOrigin } from './context';
 import { LocalStorage, showToast } from './utils';
+import { loadMapPage } from './lib/prefetch';
 import { Topbar } from './components/Topbar';
 import { HomePage } from './pages/HomePage';
-import { MapPage } from './pages/MapPage';
 import './styles.css';
 import './redesign.css';
+
+const MapPage = lazy(() => loadMapPage().then((m) => ({ default: m.MapPage })));
 
 const AfishaPage = lazy(() =>
   import('./pages/AfishaPage').then((m) => ({ default: m.AfishaPage })),
@@ -74,11 +75,9 @@ export function App() {
   }, []);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <AppProvider onEraWave={triggerEraWave}>
-        <Shell eraWave={eraWave} />
-      </AppProvider>
-    </MotionConfig>
+    <AppProvider onEraWave={triggerEraWave}>
+      <Shell eraWave={eraWave} />
+    </AppProvider>
   );
 }
 

@@ -15,6 +15,20 @@ export default defineConfig({
     },
     dedupe: ['react', 'react-dom', 'react-router-dom'],
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('motion') || id.includes('framer-motion')) return 'vendor-motion';
+            if (id.includes('@pbe/react-yandex-maps')) return 'vendor-ymaps';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('react-router')) return 'vendor-router';
+          }
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

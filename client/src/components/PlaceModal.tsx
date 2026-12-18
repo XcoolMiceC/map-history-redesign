@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { Map, Placemark, YMaps } from '@pbe/react-yandex-maps';
 import {
   ArrowLeft,
@@ -22,6 +22,8 @@ import { showToast } from '@/utils';
 import { PLACE_CATEGORIES } from '@/lib/markers';
 
 const DEFAULT_COORDS: [number, number] = [55.1644, 61.4026];
+const YMAPS_QUERY = { apikey: '', lang: 'ru_RU' as const };
+const PLACEMARK_OPTIONS = { draggable: true };
 
 const ABBREVIATIONS: [RegExp, string][] = [
   [/^улица\s+/i, 'ул. '],
@@ -189,18 +191,23 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
 
   if (!user) {
     return (
+      <MotionConfig reducedMotion="user">
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Требуется авторизация"
-        className="fixed inset-0 z-[90] flex items-center justify-center bg-primary/55 p-4 backdrop-blur-sm"
-        onClick={onClose}
+        className="fixed inset-0 z-[90] flex items-center justify-center p-4"
       >
+        <div
+          aria-hidden="true"
+          onClick={onClose}
+          className="absolute inset-0 bg-primary/55 backdrop-blur-sm"
+        />
         <motion.div
           initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
           animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-md rounded-3xl border border-border bg-card p-7 text-center shadow-2xl"
+          className="relative z-10 w-full max-w-md rounded-3xl border border-border bg-card p-7 text-center shadow-2xl will-change-transform"
         >
           <div className="mx-auto mb-4 grid size-12 place-items-center rounded-2xl bg-accent/10 text-accent">
             <MapPin className="size-6" />
@@ -232,6 +239,7 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
           </div>
         </motion.div>
       </div>
+      </MotionConfig>
     );
   }
 
@@ -371,19 +379,24 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
   ];
 
   return (
+    <MotionConfig reducedMotion="user">
     <div
       role="dialog"
       aria-modal="true"
       aria-label={isEdit ? 'Редактировать метку' : 'Добавить метку на карту'}
-      onClick={onClose}
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-primary/55 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-5"
     >
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        className="absolute inset-0 bg-primary/55 backdrop-blur-sm"
+      />
       <motion.div
         initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 14 }}
         animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: reduced ? 0 : 0.25, ease: [0.16, 1, 0.3, 1] }}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full max-w-[920px] flex-col overflow-hidden rounded-3xl border border-border bg-card text-foreground shadow-2xl"
+        className="relative z-10 flex max-h-[92dvh] w-full max-w-[920px] flex-col overflow-hidden rounded-3xl border border-border bg-card text-foreground shadow-2xl will-change-transform"
       >
         <div className="shrink-0 border-b border-border bg-background/80 px-5 py-4 sm:px-7">
           <div className="flex items-center justify-between gap-4">
@@ -552,13 +565,13 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
                   </div>
 
                   <div className="relative h-[320px] overflow-hidden rounded-2xl border border-border lg:h-full lg:min-h-[400px]">
-                    <div className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full border border-border bg-card/94 px-3.5 py-1.5 text-center font-mono text-[11px] font-semibold whitespace-nowrap text-foreground shadow-md backdrop-blur-md">
+                    <div className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full border border-border bg-card px-3.5 py-1.5 text-center font-mono text-[11px] font-semibold whitespace-nowrap text-foreground shadow-md">
                       {coordsSelected
                         ? 'Точка выбрана — перетащите метку'
                         : 'Кликните на карту для выбора точки'}
                     </div>
 
-                    <YMaps query={{ apikey: '', lang: 'ru_RU' }}>
+                    <YMaps query={YMAPS_QUERY}>
                       <Map
                         defaultState={{
                           center: markerCoords,
@@ -574,7 +587,7 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
                       >
                         <Placemark
                           geometry={markerCoords}
-                          options={{ draggable: true }}
+                          options={PLACEMARK_OPTIONS}
                           onDragEnd={(e: ymaps.IEvent) => {
                             const target = e.get('target') as ymaps.Placemark;
                             pickCoords(target.geometry!.getCoordinates() as number[]);
@@ -782,6 +795,7 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
         </form>
       </motion.div>
     </div>
+    </MotionConfig>
   );
 }
 

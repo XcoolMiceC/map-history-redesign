@@ -258,6 +258,7 @@ export function AfishaPage() {
                       src={e.image}
                       alt={e.title}
                       loading="lazy"
+                      decoding="async"
                       className="size-full object-cover"
                     />
                   ) : (

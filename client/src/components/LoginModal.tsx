@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { Loader2, Lock, Mail, User as UserIcon, X } from 'lucide-react';
 import { api } from '@/api';
 import type { User } from '@/types';
@@ -72,20 +72,23 @@ export function LoginModal({ type, onClose, onSuccess, onSwitch }: Props) {
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <div
       role="dialog"
       aria-modal="true"
       aria-label={isLogin ? 'Вход в аккаунт' : 'Регистрация аккаунта'}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) handleClose();
-      }}
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-primary/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[90] flex items-center justify-center p-4"
     >
+      <div
+        aria-hidden="true"
+        onClick={handleClose}
+        className="absolute inset-0 bg-primary/55 backdrop-blur-sm"
+      />
       <motion.div
         initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
         animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: reduced ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] }}
-        className="relative w-full max-w-[430px] overflow-hidden rounded-3xl border border-border bg-card p-6 text-foreground shadow-2xl sm:p-7"
+        className="relative z-10 w-full max-w-[430px] overflow-hidden rounded-3xl border border-border bg-card p-6 text-foreground shadow-2xl will-change-transform sm:p-7"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -210,5 +213,6 @@ export function LoginModal({ type, onClose, onSuccess, onSwitch }: Props) {
         </form>
       </motion.div>
     </div>
+    </MotionConfig>
   );
 }
