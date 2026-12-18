@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 type GL = WebGL2RenderingContext;
 
@@ -206,12 +205,11 @@ const PAST_SRC = `${import.meta.env.BASE_URL}images/hero-past.jpg`;
 const PRESENT_SRC = `${import.meta.env.BASE_URL}images/hero-present.jpg`;
 
 export function ScrollWaveHero() {
-  const navigate = useNavigate();
   const runwayRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const progressBarRef = useRef<HTMLSpanElement>(null);
   const [plainFallback, setPlainFallback] = useState(false);
-  const [era, setEra] = useState<'past' | 'present'>('past');
+  const [era, setEra] = useState<'present' | 'past'>('present');
   const [fallbackOpacity, setFallbackOpacity] = useState(0);
   const [restored, setRestored] = useState(0);
 
@@ -240,14 +238,14 @@ export function ScrollWaveHero() {
 
     let targetP = computeTarget();
     let currentP = targetP;
-    let lastEra: 'past' | 'present' = currentP >= 0.5 ? 'present' : 'past';
+    let lastEra: 'present' | 'past' = currentP >= 0.5 ? 'past' : 'present';
     setEra(lastEra);
 
     const updateBar = (p: number) => {
       if (progressBarRef.current) {
         progressBarRef.current.style.transform = `scaleX(${Math.max(0.04, p)})`;
       }
-      const nextEra: 'past' | 'present' = p >= 0.5 ? 'present' : 'past';
+      const nextEra: 'present' | 'past' = p >= 0.5 ? 'past' : 'present';
       if (nextEra !== lastEra) {
         lastEra = nextEra;
         setEra(nextEra);
@@ -312,12 +310,12 @@ export function ScrollWaveHero() {
       gl.useProgram(program.program);
       gl.bindVertexArray(vao);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, photoPast.tex);
-      gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, photoPresent.tex);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, photoPast.tex);
       gl.uniform2f(program.u('uBox'), canvas.width, canvas.height);
-      gl.uniform2f(program.u('uFromSize'), photoPast.w, photoPast.h);
-      gl.uniform2f(program.u('uToSize'), photoPresent.w, photoPresent.h);
+      gl.uniform2f(program.u('uFromSize'), photoPresent.w, photoPresent.h);
+      gl.uniform2f(program.u('uToSize'), photoPast.w, photoPast.h);
       gl.uniform1f(program.u('uP'), currentP);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     };
@@ -413,7 +411,7 @@ export function ScrollWaveHero() {
   const handleScrollToEra = () => {
     const runway = runwayRef.current;
     if (!runway) return;
-    const targetY = era === 'past' ? runway.offsetHeight - window.innerHeight : 0;
+    const targetY = era === 'present' ? runway.offsetHeight - window.innerHeight : 0;
     window.scrollTo({
       top: Math.max(0, targetY),
       behavior: prefersReducedMotion() ? 'auto' : 'smooth',
@@ -424,7 +422,7 @@ export function ScrollWaveHero() {
     <section
       ref={runwayRef}
       className="hero-runway"
-      aria-label="Переход Челябинска от исторического архива к современности"
+      aria-label="Переход Челябинска от современности к историческому архиву"
     >
       <div className="hero-sticky">
         <canvas
@@ -436,18 +434,18 @@ export function ScrollWaveHero() {
         {plainFallback && (
           <div className="hero-fallback-stack" aria-hidden="true">
             <img
-              src={PAST_SRC}
-              alt=""
-              width={800}
-              height={533}
-              fetchPriority="high"
-              className="hero-fallback-img"
-            />
-            <img
               src={PRESENT_SRC}
               alt=""
               width={1024}
               height={704}
+              fetchPriority="high"
+              className="hero-fallback-img"
+            />
+            <img
+              src={PAST_SRC}
+              alt=""
+              width={800}
+              height={533}
               className="hero-fallback-img"
               style={{ opacity: fallbackOpacity }}
             />
@@ -459,41 +457,19 @@ export function ScrollWaveHero() {
 
         <div className="hero-inner">
           <div className="hero-copy">
-            <h1 className="hero-title">Челябинск сквозь время</h1>
-
-            <p className="hero-subtitle">
-              Два слоя одного города: историческая память улиц и живая культурная карта сегодня.
-              Листайте вниз — архивный кадр мягко перельётся в современный вечерний город.
-            </p>
-
-            <div className="hero-actions">
-              <button
-                type="button"
-                className="hero-btn-primary"
-                onClick={() => navigate('/map')}
-              >
-                Открыть карту
-              </button>
-              <button
-                type="button"
-                className="hero-btn-secondary"
-                onClick={() => navigate('/about')}
-              >
-                О проекте
-              </button>
-            </div>
+            <h1 className="hero-title tabular-nums">Культурный Челябинск — 2027</h1>
           </div>
 
           <div className="hero-scroll-bar">
             <div className="hero-progress-wrap">
-              <span className={`hero-epoch-label ${era === 'past' ? 'is-active' : ''}`}>
-                Прошлое
+              <span className={`hero-epoch-label ${era === 'present' ? 'is-active' : ''}`}>
+                Настоящее
               </span>
               <span className="hero-progress-track" aria-hidden="true">
                 <span ref={progressBarRef} className="hero-progress-fill" />
               </span>
-              <span className={`hero-epoch-label ${era === 'present' ? 'is-active' : ''}`}>
-                Настоящее
+              <span className={`hero-epoch-label ${era === 'past' ? 'is-active' : ''}`}>
+                Прошлое
               </span>
             </div>
 
@@ -502,11 +478,11 @@ export function ScrollWaveHero() {
               className="hero-scroll-hint"
               onClick={handleScrollToEra}
             >
-              <span>{era === 'past' ? 'Листайте вниз' : 'Вернуться к архиву'}</span>
+              <span>{era === 'present' ? 'Листайте вниз' : 'Вернуться к настоящему'}</span>
               <svg
                 aria-hidden="true"
                 viewBox="0 0 16 16"
-                className={`hero-scroll-arrow ${era === 'present' ? 'is-up' : ''}`}
+                className={`hero-scroll-arrow ${era === 'past' ? 'is-up' : ''}`}
               >
                 <path
                   d="M8 3v10M4 9l4 4 4-4"

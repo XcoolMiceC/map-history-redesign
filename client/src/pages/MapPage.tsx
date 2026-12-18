@@ -26,11 +26,7 @@ import type { LayerKey, Place, Route as CulturalRoute } from '@/types';
 import { api } from '@/api';
 import { debounce, showToast } from '@/utils';
 import { getCategoryLabel, getMarkerIcon, MAP_FILTERS } from '@/lib/markers';
-import { ImageCompare } from '@/components/ui/ImageCompare';
-import {
-  EraTimelineScrubber,
-  type DecadeStop,
-} from '@/components/effects/EraTimelineScrubber';
+import { EraTimelineScrubber } from '@/components/effects/EraTimelineScrubber';
 import { GradualBlur } from '@/components/effects/GradualBlur';
 import { ScrollJourneyLine } from '@/components/effects/ScrollJourneyLine';
 
@@ -49,8 +45,6 @@ export function MapPage() {
     selectPlace,
     currentLayer,
     setLayer,
-    activeYear,
-    setActiveYear,
     activeFilter,
     setFilter,
     focusPlace,
@@ -78,7 +72,6 @@ export function MapPage() {
   const [sheetMode, setSheetMode] = useState<SheetMode>('collapsed');
   const [heartBurstId, setHeartBurstId] = useState<string | null>(null);
 
-  const coordsTextRef = useRef<HTMLSpanElement>(null);
   const routeScrollRef = useRef<HTMLDivElement>(null);
 
   const currentPlace = useMemo(
@@ -130,32 +123,9 @@ export function MapPage() {
   useEffect(() => {
     if (focusPlace && mapInstance) {
       mapInstance.setCenter(focusPlace.coords, 16, { duration: 400 });
-      if (coordsTextRef.current) {
-        coordsTextRef.current.textContent = `${focusPlace.coords[0].toFixed(4)}° N · ${focusPlace.coords[1].toFixed(4)}° E`;
-      }
       setFocusPlace(null);
     }
   }, [focusPlace, mapInstance, setFocusPlace]);
-
-  useEffect(() => {
-    if (!mapInstance) return;
-    let rafId = 0;
-    const onBoundsChange = () => {
-      if (rafId) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        const c = mapInstance.getCenter();
-        if (Array.isArray(c) && c.length >= 2 && coordsTextRef.current) {
-          coordsTextRef.current.textContent = `${c[0].toFixed(4)}° N · ${c[1].toFixed(4)}° E`;
-        }
-      });
-    };
-    mapInstance.events.add('boundschange', onBoundsChange);
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      mapInstance.events.remove('boundschange', onBoundsChange);
-    };
-  }, [mapInstance]);
 
   useEffect(() => {
     if (!mapInstance) return;
@@ -249,10 +219,6 @@ export function MapPage() {
     mapInstance?.setCenter(place.coords, 16, { duration: 380 });
   };
 
-  const handleDecadeSelect = (stop: DecadeStop, origin?: { x: number; y: number }) => {
-    setActiveYear(stop.year, origin);
-  };
-
   const handleFavoriteClick = (placeId: string) => {
     const adding = !favorites.includes(placeId);
     toggleFavorite(placeId);
@@ -266,6 +232,10 @@ export function MapPage() {
   const hasTodayImg = !!currentPlace?.images?.today;
   const hasHistoryImg = !!currentPlace?.images?.history;
   const hasAnyImg = hasTodayImg || hasHistoryImg;
+  const activeImgSrc = isHistory
+    ? currentPlace?.images?.history || currentPlace?.images?.today || ''
+    : currentPlace?.images?.today || currentPlace?.images?.history || '';
+  const useSyntheticSepia = isHistory && !hasHistoryImg && hasTodayImg;
 
   return (
     <main
@@ -305,32 +275,12 @@ export function MapPage() {
               />
             )}
 
-            <ZoomControl options={{ size: 'small', position: { right: 16, bottom: 72 } }} />
+            <ZoomControl options={{ size: 'small', position: { right: 16, bottom: 44 } }} />
           </Map>
         </YMaps>
       </div>
 
-      {/* 2. Bottom-Right Coordinates & Era Telemetry Pill (XL Desktop) */}
-      <div className="pointer-events-none fixed right-4 bottom-7 z-20 hidden items-center xl:flex">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-card/96 px-3.5 py-1.5 shadow-[0_10px_28px_-10px_rgba(28,26,23,0.18)] backdrop-blur-[8px]">
-          <span
-            className="inline-block size-2 rounded-full transition-colors duration-300"
-            style={{ backgroundColor: activeColor }}
-          />
-          <span
-            ref={coordsTextRef}
-            className="font-mono text-[10.5px] font-semibold tracking-wider text-foreground tabular-nums"
-          >
-            {INITIAL_CENTER[0].toFixed(4)}° N · {INITIAL_CENTER[1].toFixed(4)}° E
-          </span>
-          <span className="h-3 w-px bg-border" aria-hidden="true" />
-          <span className="font-mono text-[10px] font-medium tracking-[0.1em] text-muted-foreground uppercase">
-            {isHistory ? `Архив · ${activeYear}` : '2027'}
-          </span>
-        </div>
-      </div>
-
-      {/* 3. Desktop Left Collapsible Island (lg+ >= 1024px) */}
+      {/* 2. Desktop Left Collapsible Island (lg+ >= 1024px) */}
       <div className="pointer-events-none fixed top-[96px] bottom-5 left-4 z-30 hidden lg:flex">
         <AnimatePresence mode="wait" initial={false}>
           {sidebarCollapsed ? (
@@ -515,7 +465,7 @@ export function MapPage() {
         </AnimatePresence>
       </div>
 
-      {/* 4. Desktop Right Floating Landmark Card with ImageCompare (lg+) */}
+      {/* 4. Desktop Right Floating Landmark Card (lg+) */}
       <AnimatePresence>
         {currentPlace && !routeOpen && (
           <motion.article
@@ -527,50 +477,22 @@ export function MapPage() {
             aria-label={currentPlace.title}
             className="fixed top-[96px] right-4 z-30 hidden max-h-[calc(100dvh-176px)] w-[336px] flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-[0_22px_54px_-16px_rgba(28,26,23,0.26)] [contain:layout_paint] lg:flex xl:w-[372px]"
           >
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-3.5 py-2.5">
-              <div
-                className="grid flex-1 grid-cols-2 rounded-full bg-muted p-0.5"
-                role="tablist"
-                aria-label="Слой времени карточки"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={!isHistory}
-                  onClick={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setLayer('today', {
-                      x: rect.left + rect.width / 2,
-                      y: rect.top + rect.height / 2,
-                    });
-                  }}
-                  className={`min-h-[34px] cursor-pointer rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
-                    !isHistory
-                      ? 'bg-primary text-primary-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  Сегодня · 2027
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={isHistory}
-                  onClick={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setLayer('history', {
-                      x: rect.left + rect.width / 2,
-                      y: rect.top + rect.height / 2,
-                    });
-                  }}
-                  className={`min-h-[34px] cursor-pointer rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <img
+                  src={getMarkerIcon(currentPlace.category)}
+                  alt=""
+                  className="size-6 shrink-0"
+                />
+                <span
+                  className={`truncate rounded-full px-2.5 py-0.5 font-mono text-xs font-semibold ${
                     isHistory
-                      ? 'bg-accent text-primary-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
+                      ? 'bg-accent/12 text-accent'
+                      : 'bg-muted text-foreground'
                   }`}
                 >
-                  Что было раньше
-                </button>
+                  {layerData?.badge || (isHistory ? 'Что было раньше' : 'Сегодня · 2027')}
+                </span>
               </div>
 
               <button
@@ -584,42 +506,19 @@ export function MapPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-4">
-              {hasAnyImg ? (
-                <div className="mb-3.5">
-                  <ImageCompare
+              {hasAnyImg && activeImgSrc && (
+                <div className="mb-3.5 overflow-hidden rounded-2xl border border-border bg-muted aspect-[16/10]">
+                  <img
                     key={`${currentPlace.id}-${currentLayer}`}
-                    beforeSrc={currentPlace.images?.history || currentPlace.images?.today || ''}
-                    afterSrc={currentPlace.images?.today || currentPlace.images?.history || ''}
-                    beforeAlt={`${currentPlace.title} — архив`}
-                    afterAlt={`${currentPlace.title} — 2027`}
-                    beforeLabel={currentPlace.history?.period || '1903 · Архив'}
-                    afterLabel={currentPlace.today?.badge || '2027 · Сейчас'}
-                    beforeFilter={
-                      !hasHistoryImg
-                        ? 'sepia(0.88) contrast(1.06) brightness(0.92)'
+                    src={activeImgSrc}
+                    alt={`${currentPlace.title} — ${isHistory ? 'архив' : 'сегодня'}`}
+                    decoding="async"
+                    style={
+                      useSyntheticSepia
+                        ? { filter: 'sepia(0.88) contrast(1.06) brightness(0.92)' }
                         : undefined
                     }
-                    defaultPosition={isHistory ? 74 : 28}
-                    aspectClassName="aspect-[16/10]"
-                  />
-                </div>
-              ) : (
-                <div className="mb-3.5 flex items-center justify-between rounded-2xl border border-border bg-background p-3.5">
-                  <div>
-                    <span
-                      className="inline-block rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold text-primary-foreground"
-                      style={{ backgroundColor: activeColor }}
-                    >
-                      {layerData?.badge || (isHistory ? 'Архив' : '2027')}
-                    </span>
-                    <div className="mt-1.5 font-mono text-[11px] text-muted-foreground">
-                      {getCategoryLabel(currentPlace.category)}
-                    </div>
-                  </div>
-                  <img
-                    src={getMarkerIcon(currentPlace.category)}
-                    alt=""
-                    className="size-11"
+                    className="size-full object-cover"
                   />
                 </div>
               )}
@@ -766,9 +665,9 @@ export function MapPage() {
         )}
       </AnimatePresence>
 
-      {/* 6. Desktop Bottom-Center Era Timeline Scrubber */}
+      {/* 6. Desktop Bottom-Center Two-Era Switcher */}
       <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 hidden justify-center px-4 lg:flex">
-        <EraTimelineScrubber activeYear={activeYear} onSelectYear={handleDecadeSelect} />
+        <EraTimelineScrubber currentLayer={currentLayer} onSelectLayer={setLayer} />
       </div>
 
       {/* 7. Mobile & Tablet Swipeable Bottom Sheet (< 1024px) */}
@@ -817,7 +716,7 @@ export function MapPage() {
                       : `Места на карте · ${displayedPlaces.length}`}
                   </div>
                   <div className="truncate font-mono text-[10px] text-muted-foreground">
-                    {isHistory ? `Архив · ${activeYear}` : 'Сегодня · 2027'}
+                    {isHistory ? 'Что было раньше' : 'Сегодня · 2027'}
                   </div>
                 </div>
               </button>
@@ -836,7 +735,7 @@ export function MapPage() {
                   className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] font-bold text-foreground"
                 >
                   <Clock className="size-3.5 text-accent" />
-                  <span>{isHistory ? '2027' : '1903'}</span>
+                  <span>{isHistory ? 'Сегодня' : 'Архив'}</span>
                 </button>
 
                 <button
@@ -890,49 +789,32 @@ export function MapPage() {
                         <span>Все места</span>
                       </button>
 
-                      <div className="flex items-center gap-1 rounded-full bg-muted p-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setLayer('today')}
-                          className={`min-h-[34px] cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold ${
-                            !isHistory
-                              ? 'bg-primary text-primary-foreground'
-                              : 'text-muted-foreground'
-                          }`}
-                        >
-                          2027
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setLayer('history')}
-                          className={`min-h-[34px] cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold ${
-                            isHistory
-                              ? 'bg-accent text-primary-foreground'
-                              : 'text-muted-foreground'
-                          }`}
-                        >
-                          Архив
-                        </button>
-                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-1 font-mono text-xs font-semibold ${
+                          isHistory
+                            ? 'bg-accent/12 text-accent'
+                            : 'bg-muted text-foreground'
+                        }`}
+                      >
+                        {layerData?.badge || (isHistory ? 'Что было раньше' : 'Сегодня · 2027')}
+                      </span>
                     </div>
 
-                    {hasAnyImg && (
-                      <ImageCompare
-                        key={`mob-${currentPlace.id}-${currentLayer}`}
-                        beforeSrc={currentPlace.images?.history || currentPlace.images?.today || ''}
-                        afterSrc={currentPlace.images?.today || currentPlace.images?.history || ''}
-                        beforeAlt={`${currentPlace.title} — архив`}
-                        afterAlt={`${currentPlace.title} — 2027`}
-                        beforeLabel={currentPlace.history?.period || '1903'}
-                        afterLabel="2027"
-                        beforeFilter={
-                          !hasHistoryImg
-                            ? 'sepia(0.88) contrast(1.06) brightness(0.92)'
-                            : undefined
-                        }
-                        defaultPosition={isHistory ? 74 : 28}
-                        aspectClassName="aspect-[16/9]"
-                      />
+                    {hasAnyImg && activeImgSrc && (
+                      <div className="overflow-hidden rounded-2xl border border-border bg-muted aspect-[16/9]">
+                        <img
+                          key={`mob-${currentPlace.id}-${currentLayer}`}
+                          src={activeImgSrc}
+                          alt={`${currentPlace.title} — ${isHistory ? 'архив' : 'сегодня'}`}
+                          decoding="async"
+                          style={
+                            useSyntheticSepia
+                              ? { filter: 'sepia(0.88) contrast(1.06) brightness(0.92)' }
+                              : undefined
+                          }
+                          className="size-full object-cover"
+                        />
+                      </div>
                     )}
 
                     <div>
@@ -979,10 +861,9 @@ export function MapPage() {
                 ) : (
                   <div className="flex flex-col gap-3">
                     <EraTimelineScrubber
-                      activeYear={activeYear}
-                      onSelectYear={handleDecadeSelect}
+                      currentLayer={currentLayer}
+                      onSelectLayer={setLayer}
                       compact
-                      className="shadow-none"
                     />
 
                     <div className="relative">

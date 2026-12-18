@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Loader2, Lock, Mail, ShieldCheck, User as UserIcon, X } from 'lucide-react';
+import { Loader2, Lock, Mail, User as UserIcon, X } from 'lucide-react';
 import { api } from '@/api';
 import type { User } from '@/types';
 
@@ -97,7 +97,7 @@ export function LoginModal({ type, onClose, onSuccess, onSwitch }: Props) {
               />
             </span>
             <div>
-              <div className="font-mono text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+              <div className="font-mono text-xs font-medium text-muted-foreground">
                 Культурный Челябинск
               </div>
               <h2 className="font-display text-3xl leading-none font-semibold text-foreground">
@@ -120,7 +120,7 @@ export function LoginModal({ type, onClose, onSuccess, onSwitch }: Props) {
           <button
             type="button"
             onClick={() => handleSwitch('login')}
-            className={`min-h-[38px] cursor-pointer rounded-full py-2 text-xs font-bold transition-all ${
+            className={`min-h-[38px] cursor-pointer rounded-full py-2 text-xs font-bold transition-colors ${
               isLogin
                 ? 'bg-card text-foreground shadow-xs'
                 : 'text-muted-foreground hover:text-foreground'
@@ -131,7 +131,7 @@ export function LoginModal({ type, onClose, onSuccess, onSwitch }: Props) {
           <button
             type="button"
             onClick={() => handleSwitch('register')}
-            className={`min-h-[38px] cursor-pointer rounded-full py-2 text-xs font-bold transition-all ${
+            className={`min-h-[38px] cursor-pointer rounded-full py-2 text-xs font-bold transition-colors ${
               !isLogin
                 ? 'bg-card text-foreground shadow-xs'
                 : 'text-muted-foreground hover:text-foreground'
@@ -157,7 +157,7 @@ export function LoginModal({ type, onClose, onSuccess, onSwitch }: Props) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
-                className="min-h-[44px] w-full rounded-xl border border-border bg-background py-2.5 pr-3.5 pl-10 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none sm:text-sm"
+                className="min-h-[44px] w-full rounded-xl border border-border bg-background py-2.5 pr-3.5 pl-10 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 sm:text-sm"
               />
             </div>
           )}
@@ -170,7 +170,7 @@ export function LoginModal({ type, onClose, onSuccess, onSwitch }: Props) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="min-h-[44px] w-full rounded-xl border border-border bg-background py-2.5 pr-3.5 pl-10 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none sm:text-sm"
+              className="min-h-[44px] w-full rounded-xl border border-border bg-background py-2.5 pr-3.5 pl-10 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 sm:text-sm"
             />
           </div>
 
@@ -183,7 +183,7 @@ export function LoginModal({ type, onClose, onSuccess, onSwitch }: Props) {
               onChange={(e) => setPassword(e.target.value)}
               required
               minLength={isLogin ? undefined : 6}
-              className="min-h-[44px] w-full rounded-xl border border-border bg-background py-2.5 pr-3.5 pl-10 text-base text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none sm:text-sm"
+              className="min-h-[44px] w-full rounded-xl border border-border bg-background py-2.5 pr-3.5 pl-10 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 sm:text-sm"
             />
           </div>
 
@@ -207,11 +207,6 @@ export function LoginModal({ type, onClose, onSuccess, onSwitch }: Props) {
                   : 'Зарегистрироваться'}
             </span>
           </button>
-
-          <div className="mt-1 flex items-center justify-center gap-1.5 font-mono text-[10px] text-muted-foreground">
-            <ShieldCheck className="size-3.5 text-accent" aria-hidden="true" />
-            <span>JWT-токен · HttpOnly Cookie · CSRF</span>
-          </div>
         </form>
       </motion.div>
     </div>

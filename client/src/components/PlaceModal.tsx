@@ -103,15 +103,10 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
   const [mapInstance, setMapInstance] = useState<ymaps.Map | null>(null);
   const [addressTouched, setAddressTouched] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
-  const [showCoords, setShowCoords] = useState(false);
   const geocodeSeq = useRef(0);
 
   const isEdit = !!place && place.type === 'user' && place.id.startsWith('user-');
   const mapRef = useCallback((map: ymaps.Map | null) => setMapInstance(map), []);
-
-  const onCoordChange =
-    (setter: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) =>
-      setter(e.target.value.replace(',', '.'));
 
   const fillAddress = useCallback(async (latNum: number, lonNum: number, force = false) => {
     const seq = ++geocodeSeq.current;
@@ -162,7 +157,6 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
     setHistoryPreview(place?.images?.history || null);
     setCoordsSelected(!!place);
     setAddressTouched(!!place?.address);
-    setShowCoords(false);
     if (place && !isEdit && !place.address) {
       void fillAddress(coords[0], coords[1]);
     }
@@ -528,37 +522,6 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
                           )}
                         </button>
                       </div>
-
-                      <div className="mt-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setShowCoords((v) => !v)}
-                          className="cursor-pointer font-mono text-[11px] text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground"
-                        >
-                          {Number(lat || 0).toFixed(4)}° N, {Number(lon || 0).toFixed(4)}° E ·{' '}
-                          {showCoords ? 'скрыть координаты' : 'править вручную'}
-                        </button>
-                        {showCoords && (
-                          <div className="mt-2 grid grid-cols-2 gap-2">
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={lat}
-                              onChange={onCoordChange(setLat)}
-                              placeholder="Широта"
-                              className="min-h-[40px] rounded-xl border border-border bg-background px-3 py-2 font-mono text-xs text-foreground"
-                            />
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={lon}
-                              onChange={onCoordChange(setLon)}
-                              placeholder="Долгота"
-                              className="min-h-[40px] rounded-xl border border-border bg-background px-3 py-2 font-mono text-xs text-foreground"
-                            />
-                          </div>
-                        )}
-                      </div>
                     </div>
 
                     <div>
@@ -683,7 +646,7 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
                     <History className="size-4.5 shrink-0 text-accent" />
                     <p className="text-xs leading-relaxed text-foreground">
                       Добавьте исторический слой <strong>«Что было раньше»</strong> — старинное фото
-                      автоматически включит интерактивный слайдер сравнения эпох «Тогда / Сейчас».
+                      появится в карточке при переключении карты в архивный режим.
                     </p>
                   </div>
 

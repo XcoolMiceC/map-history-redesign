@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Edit3, MapPin } from 'lucide-react';
 import { useApp } from '@/context';
 import { api } from '@/api';
+import { getCategoryLabel } from '@/lib/markers';
 import type { Place } from '@/types';
 
 export function MyPlacesPage() {
@@ -98,8 +99,8 @@ export function MyPlacesPage() {
                     : 'Нет описания'}
                 </p>
                 <div className="my-place-card-footer">
-                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                    {place.coords[0].toFixed(4)}, {place.coords[1].toFixed(4)}
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {getCategoryLabel(place.category)}
                   </span>
                   <div className="place-actions">
                     <button

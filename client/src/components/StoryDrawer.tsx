@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Calendar,
-  Clock,
   Edit3,
   Heart,
   History,
@@ -12,13 +11,8 @@ import {
 } from 'lucide-react';
 import type { Place } from '@/types';
 import { useApp } from '@/context';
-import { ImageCompare } from '@/components/ui/ImageCompare';
 import { TextBlurReveal } from '@/components/effects/TextBlurReveal';
 import { TiltedCard } from '@/components/effects/TiltedCard';
-import {
-  InteractiveCardStack,
-  type ArchivePostcard,
-} from '@/components/effects/InteractiveCardStack';
 import { GradualBlur } from '@/components/effects/GradualBlur';
 import { getCategoryLabel, getMarkerIcon } from '@/lib/markers';
 
@@ -31,19 +25,12 @@ interface StoryDrawerProps {
 export function StoryDrawer({ place, open, onClose }: StoryDrawerProps) {
   const {
     currentLayer,
-    setLayer,
     favorites,
     toggleFavorite,
     user,
     openPlaceModal,
   } = useApp();
   const reduced = useReducedMotion();
-  const [sliderPos, setSliderPos] = useState(50);
-
-  useEffect(() => {
-    if (!open) return;
-    setSliderPos(currentLayer === 'history' ? 72 : 34);
-  }, [open, place?.id, currentLayer]);
 
   useEffect(() => {
     if (!open) return;
@@ -54,42 +41,7 @@ export function StoryDrawer({ place, open, onClose }: StoryDrawerProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  const postcards = useMemo<ArchivePostcard[]>(() => {
-    if (!place) return [];
-    const cards: ArchivePostcard[] = [];
-    if (place.history?.desc) {
-      cards.push({
-        id: `${place.id}-hist`,
-        year: place.history.period || '1903–1990',
-        era: 'history',
-        title: `Архив · ${place.shortTitle || place.title}`,
-        caption: place.history.desc,
-        image: place.images?.history || place.images?.today || null,
-      });
-    }
-    if (place.today?.desc) {
-      cards.push({
-        id: `${place.id}-today`,
-        year: place.today.badge || '2027 · Сегодня',
-        era: 'today',
-        title: place.today.event?.title
-          ? `Событие · «${place.today.event.title}»`
-          : `Современность · ${place.shortTitle || place.title}`,
-        caption: place.today.desc,
-        image: place.images?.today || null,
-      });
-    }
-    cards.push({
-      id: `${place.id}-geo`,
-      year: `${place.coords[0].toFixed(4)}° N · ${place.coords[1].toFixed(4)}° E`,
-      era: currentLayer,
-      title: place.address,
-      caption: `Категория: ${getCategoryLabel(place.category)}. Отметьте точку в избранном, чтобы вернуться к ней на прогулке по Челябинску.`,
-      image: null,
-    });
-    return cards;
-  }, [place, currentLayer]);
-
+  const isHistory = currentLayer === 'history';
   const isFav = place ? favorites.includes(place.id) : false;
   const canEdit =
     !!place &&
@@ -100,6 +52,10 @@ export function StoryDrawer({ place, open, onClose }: StoryDrawerProps) {
   const hasTodayImg = !!place?.images?.today;
   const hasHistoryImg = !!place?.images?.history;
   const hasAnyImg = hasTodayImg || hasHistoryImg;
+  const activeImgSrc = isHistory
+    ? place?.images?.history || place?.images?.today || ''
+    : place?.images?.today || place?.images?.history || '';
+  const useSyntheticSepia = isHistory && !hasHistoryImg && hasTodayImg;
 
   return (
     <AnimatePresence>
@@ -134,10 +90,10 @@ export function StoryDrawer({ place, open, onClose }: StoryDrawerProps) {
                   className="size-7 shrink-0"
                 />
                 <div className="min-w-0">
-                  <div className="truncate font-mono text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                  <div className="truncate font-mono text-xs font-medium text-muted-foreground">
                     {getCategoryLabel(place.category)}
                   </div>
-                  <div className="truncate text-xs font-semibold text-foreground">
+                  <div className="truncate text-sm font-semibold text-foreground">
                     {place.shortTitle || place.title}
                   </div>
                 </div>
@@ -187,16 +143,10 @@ export function StoryDrawer({ place, open, onClose }: StoryDrawerProps) {
               </div>
             </div>
 
-            <div className="relative flex-1 overflow-y-auto px-5 pt-6 pb-20 sm:px-7">
-              <div className="mb-2 flex flex-wrap items-center gap-2 font-mono text-[11px] font-medium text-muted-foreground">
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="size-3.5 text-accent" aria-hidden="true" />
-                  {place.address}
-                </span>
-                <span>·</span>
-                <span className="tabular-nums">
-                  {place.coords[0].toFixed(4)}° N, {place.coords[1].toFixed(4)}° E
-                </span>
+            <div className="relative flex-1 overflow-y-auto px-5 pt-6 pb-16 sm:px-7">
+              <div className="mb-2 flex items-center gap-1.5 font-mono text-xs font-medium text-muted-foreground">
+                <MapPin className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+                <span>{place.address}</span>
               </div>
 
               <TextBlurReveal
@@ -207,51 +157,26 @@ export function StoryDrawer({ place, open, onClose }: StoryDrawerProps) {
               />
 
               <div className="mt-5">
-                {hasAnyImg ? (
-                  <div className="flex flex-col gap-2.5">
-                    <ImageCompare
-                      beforeSrc={place.images?.history || place.images?.today || ''}
-                      afterSrc={place.images?.today || place.images?.history || ''}
-                      beforeAlt={`${place.title} — архив`}
-                      afterAlt={`${place.title} — сегодня`}
-                      beforeLabel={place.history?.period || '1903 · Архив'}
-                      afterLabel={place.today?.badge || '2027 · Сейчас'}
-                      beforeFilter={
-                        !hasHistoryImg
-                          ? 'sepia(0.88) contrast(1.06) brightness(0.92)'
+                {hasAnyImg && activeImgSrc ? (
+                  <div className="overflow-hidden rounded-2xl border border-border bg-muted aspect-[16/10]">
+                    <img
+                      key={`${place.id}-${currentLayer}`}
+                      src={activeImgSrc}
+                      alt={`${place.title} — ${isHistory ? 'архив' : 'сегодня'}`}
+                      decoding="async"
+                      style={
+                        useSyntheticSepia
+                          ? { filter: 'sepia(0.88) contrast(1.06) brightness(0.92)' }
                           : undefined
                       }
-                      position={sliderPos}
-                      onPositionChange={setSliderPos}
-                      aspectClassName="aspect-[16/10]"
+                      className="size-full object-cover"
                     />
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase">
-                        Потяните ползунок времени
-                      </span>
-                      <div className="flex items-center gap-1">
-                        {[
-                          { label: 'Архив', pos: 92 },
-                          { label: '50 / 50', pos: 50 },
-                          { label: '2027', pos: 8 },
-                        ].map((preset) => (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            onClick={() => setSliderPos(preset.pos)}
-                            className="min-h-[34px] cursor-pointer rounded-full border border-border bg-card px-3 py-1 font-mono text-[10px] font-semibold text-foreground transition-colors hover:border-foreground"
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
                   </div>
                 ) : (
                   <TiltedCard>
                     <div className="relative flex flex-col justify-between bg-card p-6">
                       <div className="flex items-center justify-between">
-                        <span className="rounded-full bg-primary px-3 py-1 font-mono text-[10px] font-semibold text-primary-foreground uppercase">
+                        <span className="rounded-full bg-primary px-3 py-1 font-mono text-xs font-semibold text-primary-foreground">
                           {place.history?.period || 'Хроника города'}
                         </span>
                         <img
@@ -261,7 +186,7 @@ export function StoryDrawer({ place, open, onClose }: StoryDrawerProps) {
                         />
                       </div>
                       <div className="mt-8">
-                        <div className="font-mono text-[11px] text-muted-foreground">
+                        <div className="font-mono text-xs text-muted-foreground">
                           Архивный паспорт объекта
                         </div>
                         <div className="mt-1 font-display text-2xl font-semibold text-foreground">
@@ -281,22 +206,11 @@ export function StoryDrawer({ place, open, onClose }: StoryDrawerProps) {
                       : 'border-border bg-card'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="size-4 text-foreground" aria-hidden="true" />
-                      <span className="font-mono text-[11px] font-bold tracking-[0.1em] text-foreground uppercase">
-                        Сегодня · 2027
-                      </span>
-                    </div>
-                    {currentLayer !== 'today' && (
-                      <button
-                        type="button"
-                        onClick={() => setLayer('today')}
-                        className="cursor-pointer font-mono text-[11px] font-semibold text-muted-foreground underline underline-offset-4 hover:text-foreground"
-                      >
-                        Включить слой
-                      </button>
-                    )}
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="size-4 text-foreground" aria-hidden="true" />
+                    <span className="font-mono text-xs font-bold text-foreground">
+                      Сегодня · 2027
+                    </span>
                   </div>
 
                   {place.today?.event && (
@@ -323,24 +237,13 @@ export function StoryDrawer({ place, open, onClose }: StoryDrawerProps) {
                       : 'border-border bg-card'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <History className="size-4 text-accent" aria-hidden="true" />
-                      <span className="font-mono text-[11px] font-bold tracking-[0.1em] text-accent uppercase">
-                        {place.history?.period
-                          ? `Архив · ${place.history.period}`
-                          : 'Что было раньше'}
-                      </span>
-                    </div>
-                    {currentLayer !== 'history' && (
-                      <button
-                        type="button"
-                        onClick={() => setLayer('history')}
-                        className="cursor-pointer font-mono text-[11px] font-semibold text-muted-foreground underline underline-offset-4 hover:text-foreground"
-                      >
-                        Включить архив
-                      </button>
-                    )}
+                  <div className="flex items-center gap-2">
+                    <History className="size-4 text-accent" aria-hidden="true" />
+                    <span className="font-mono text-xs font-bold text-accent">
+                      {place.history?.period
+                        ? `Архив · ${place.history.period}`
+                        : 'Что было раньше'}
+                    </span>
                   </div>
 
                   <p className="mt-2.5 text-sm leading-relaxed text-foreground/90">
@@ -348,33 +251,6 @@ export function StoryDrawer({ place, open, onClose }: StoryDrawerProps) {
                       'Историческая справка об этом месте пополняется краеведами и жителями города.'}
                   </p>
                 </section>
-              </div>
-
-              {postcards.length > 0 && (
-                <div className="mt-7 border-t border-border pt-6">
-                  <InteractiveCardStack key={place.id} cards={postcards} />
-                </div>
-              )}
-
-              <div className="mt-7 flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setLayer(currentLayer === 'today' ? 'history' : 'today', {
-                      x: rect.left + rect.width / 2,
-                      y: rect.top + rect.height / 2,
-                    });
-                  }}
-                  className="inline-flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-92"
-                >
-                  <Clock className="size-4" aria-hidden="true" />
-                  <span>
-                    {currentLayer === 'today'
-                      ? 'Посмотреть карту в эпохе архива'
-                      : 'Вернуть карту в 2027 год'}
-                  </span>
-                </button>
               </div>
             </div>
 

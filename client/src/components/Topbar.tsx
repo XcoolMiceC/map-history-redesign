@@ -36,8 +36,6 @@ export function Topbar() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const isOverlay = location.pathname === '/' || location.pathname.startsWith('/map');
-
   const activeId =
     location.pathname === '/'
       ? 'home'
@@ -91,7 +89,7 @@ export function Topbar() {
   const isStaff = user?.role === 'admin' || user?.role === 'moderator';
 
   return (
-    <header className={`site-header-wrap ${isOverlay ? 'is-overlay' : ''}`}>
+    <header className="site-header-wrap">
       <div className="site-header">
         <a
           href="/"
