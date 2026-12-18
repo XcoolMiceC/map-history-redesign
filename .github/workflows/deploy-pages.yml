@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: ["redesign/paper-and-ink"]
+    branches: ["main", "redesign/paper-and-ink"]
   workflow_dispatch:
 
 permissions:
