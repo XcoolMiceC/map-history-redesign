@@ -20,6 +20,13 @@ import { api } from '@/api';
 import { showToast } from '@/utils';
 import { prefetchMapPage } from '@/lib/prefetch';
 
+// The server injects <meta name="admin-path"> into index.html when
+// ADMIN_PATH_SECRET is set; falls back to plain /admin in dev.
+function getAdminPath(): string {
+  const meta = document.querySelector('meta[name="admin-path"]');
+  return meta?.getAttribute('content') || '/admin';
+}
+
 const NAV_ITEMS = [
   { id: 'home', path: '/', label: 'Главная', icon: Home },
   { id: 'map', path: '/map', label: 'Карта', icon: MapIcon },
@@ -206,7 +213,7 @@ export const Topbar = memo(function Topbar() {
                     </button>
                     {isStaff && (
                       <a
-                        href="/admin"
+                        href={getAdminPath()}
                         className="dropdown-item"
                         onClick={() => setUserMenuOpen(false)}
                       >

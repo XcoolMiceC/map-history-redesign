@@ -1,6 +1,4 @@
 import {
-  BooleanInput,
-  BooleanField,
   DateField,
   Datagrid,
   Edit,
@@ -36,11 +34,6 @@ const statusNames: Record<string, string> = {
 };
 const statusChoices = Object.entries(statusNames).map(([id, name]) => ({ id, name }));
 
-const publicChoices = [
-  { id: 'true', name: 'Публичная' },
-  { id: 'false', name: 'Приватная' },
-];
-
 const categoryOf = (r: { category?: string }) => categoryNames[r.category || ''] || r.category || '—';
 const statusOf = (r: { status?: string }) => statusNames[r.status || ''] || r.status || '—';
 const authorOf = (r: { authorName?: string; authorEmail?: string }) =>
@@ -51,7 +44,6 @@ const placeFilters = [
   <TextInput key="title" source="title" label="Поиск" alwaysOn placeholder="Название, адрес или автор" />,
   <SelectInput key="category" source="category" label="Категория" choices={categoryChoices} alwaysOn emptyText="Все категории" />,
   <SelectInput key="status" source="status" label="Статус" choices={statusChoices} alwaysOn emptyText="Все статусы" />,
-  <SelectInput key="isPublic" source="isPublic" label="Видимость" choices={publicChoices} alwaysOn emptyText="Публичные и приватные" />,
 ];
 
 export const PlaceList = () => (
@@ -66,11 +58,6 @@ export const PlaceList = () => (
       <TextField source="address" label="Адрес" sortable={false} />
       <FunctionField label="Категория" sortable={false} render={categoryOf} />
       <FunctionField label="Автор" sortable={false} render={authorOf} />
-      <FunctionField
-        label="Видимость"
-        sortable={false}
-        render={(r: { isPublic?: boolean }) => (r.isPublic ? 'Публичная' : 'Приватная')}
-      />
       <FunctionField label="Статус" sortable={false} render={statusOf} />
       <DateField source="createdAt" label="Создана" showTime sortable={false} />
       <DateField source="moderatedAt" label="Проверена" showTime sortable={false} />
@@ -89,7 +76,6 @@ export const PlaceEdit = () => (
       <SelectInput source="category" label="Категория" choices={categoryChoices} validate={required()} />
       <TextInput source="descriptionToday" label="Описание — «Сегодня»" multiline fullWidth rows={3} />
       <TextInput source="descriptionHistory" label="Описание — «Что было раньше»" multiline fullWidth rows={3} />
-      <BooleanInput source="isPublic" label="Публичная метка" />
       <SelectInput
         source="status"
         label="Статус модерации"

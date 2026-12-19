@@ -74,9 +74,6 @@ export function MyPlacesPage() {
                   <div>
                     <h2 className="my-place-card-title">{place.title}</h2>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      <span className={`place-badge ${place.isPublic ? '' : 'private'}`}>
-                        {place.isPublic ? 'Публичная' : 'Приватная'}
-                      </span>
                       {place.status === 'pending' && (
                         <span className="place-badge private">На проверке</span>
                       )}

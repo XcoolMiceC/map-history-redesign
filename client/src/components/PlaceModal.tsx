@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Check,
   Crosshair,
-  Globe,
   History,
   ImagePlus,
   Loader2,
@@ -92,7 +91,6 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
   const [category, setCategory] = useState('other');
   const [descToday, setDescToday] = useState('');
   const [descHistory, setDescHistory] = useState('');
-  const [isPublic, setIsPublic] = useState(false);
 
   const [todayFile, setTodayFile] = useState<File | null>(null);
   const [todayPreview, setTodayPreview] = useState<string | null>(null);
@@ -152,7 +150,6 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
     setCategory(place?.category || 'other');
     setDescToday(place?.today?.desc || '');
     setDescHistory(place?.history?.desc || '');
-    setIsPublic(place?.isPublic || false);
     setTodayFile(null);
     setHistoryFile(null);
     setTodayPreview(place?.images?.today || null);
@@ -316,7 +313,6 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
       category,
       descriptionToday: descToday.trim(),
       descriptionHistory: descHistory.trim(),
-      isPublic,
     };
 
     try {
@@ -690,41 +686,6 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
                       }}
                     />
                   </div>
-
-                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-border bg-background/80 p-4">
-                    <div className="flex items-start gap-3">
-                      <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-muted text-foreground">
-                        <Globe className="size-4.5" />
-                      </span>
-                      <div>
-                        <div className="text-sm font-bold text-foreground">
-                          Сделать метку публичной
-                        </div>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          После одобрения модератором точка станет видна всем жителям и гостям
-                          Челябинска.
-                        </p>
-                      </div>
-                    </div>
-
-                    <span
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                        isPublic ? 'bg-accent' : 'bg-border'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isPublic}
-                        onChange={(e) => setIsPublic(e.target.checked)}
-                        className="sr-only"
-                      />
-                      <span
-                        className={`inline-block size-4.5 rounded-full bg-white shadow-sm transition-transform ${
-                          isPublic ? 'translate-x-5.5' : 'translate-x-1'
-                        }`}
-                      />
-                    </span>
-                  </label>
                 </motion.div>
               )}
             </AnimatePresence>

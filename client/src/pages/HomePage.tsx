@@ -8,7 +8,10 @@ export const HomePage = memo(function HomePage() {
 
   return (
     <main id="main-content" className="home-main">
-      <ScrollWaveHero />
+      <ScrollWaveHero
+        onOpenMap={() => navigate('/map')}
+        onOpenMapHover={prefetchMapPage}
+      />
 
       {/* Quiet landing band below the scroll transition — bottom tabs will be added in the next step */}
       <section className="home-next-band" aria-label="Продолжение раздела">

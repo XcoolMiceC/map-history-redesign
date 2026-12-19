@@ -50,7 +50,6 @@ export function normalizePlace(raw: AnyRec): AnyRec {
     p.userId = p.user_id;
     p.userName = p.authorName;
   }
-  if (p.isPublic === undefined && p.is_public !== undefined) p.isPublic = p.is_public === 1;
   return p;
 }
 
@@ -65,7 +64,6 @@ function toPayload(data: AnyRec): AnyRec {
     category: data.category,
     descriptionToday: data.descriptionToday ?? '',
     descriptionHistory: data.descriptionHistory ?? '',
-    isPublic: !!data.isPublic,
   };
   // Keep the existing photos when the edit form doesn't send new ones
   if (data.imageToday !== undefined) payload.imageToday = data.imageToday;
@@ -83,9 +81,6 @@ function filterParams(filter: AnyRec = {}): URLSearchParams {
   if (parts.length) q.set('search', parts.join(' '));
   if (filter.category) q.set('category', String(filter.category));
   if (filter.status) q.set('status', String(filter.status));
-  if (filter.isPublic !== undefined && filter.isPublic !== null && filter.isPublic !== '') {
-    q.set('isPublic', String(filter.isPublic));
-  }
   return q;
 }
 

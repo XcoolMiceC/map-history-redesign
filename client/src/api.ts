@@ -197,7 +197,6 @@ export async function refreshAuthSession(): Promise<boolean> {
       const res = await fetch('/api/auth/refresh', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
       });
       return res.ok;
     } catch {
@@ -218,14 +217,17 @@ async function rawFetch<T>(path: string, options?: RequestInit): Promise<ApiResu
         ? getCsrfToken()
         : null;
 
+    const hasBody = options?.body !== undefined && options?.body !== null;
+    const headers: Record<string, string> = {
+      ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+      ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+      ...(options?.headers as Record<string, string> | undefined),
+    };
+
     const response = await fetch(path, {
       credentials: 'include',
       ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
-        ...options?.headers,
-      },
+      headers,
     });
 
     const contentType = response.headers.get('content-type') || '';
@@ -269,7 +271,6 @@ export interface PlacePayload {
   category: string;
   descriptionToday: string;
   descriptionHistory: string;
-  isPublic: boolean;
   imageToday?: string | null;
   imageHistory?: string | null;
 }

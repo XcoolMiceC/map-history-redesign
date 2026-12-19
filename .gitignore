@@ -8,4 +8,5 @@ reference.html
 *.md
 uploads/
 client/dist/
+server/dist/
 cookies*.txt

@@ -7,7 +7,12 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const isWin = process.platform === 'win32';
 
 const tasks = [
-  { name: 'server', cwd: root, cmd: 'node', args: ['server.js'] },
+  {
+    name: 'server',
+    cwd: path.join(root, 'server'),
+    cmd: isWin ? 'npx.cmd' : 'npx',
+    args: ['tsx', 'watch', 'src/server.ts'],
+  },
   { name: 'client', cwd: path.join(root, 'client'), cmd: 'npm', args: ['run', 'dev'] },
 ];
 
@@ -19,7 +24,7 @@ function shutdown() {
   for (const child of children) {
     if (child.exitCode !== null) continue;
     if (isWin) {
-      // На Windows убиваем всё дерево процессов (npm запускает cmd.exe и vite)
+      // На Windows убиваем всё дерево процессов (npm/tsx запускают cmd.exe)
       spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
     } else {
       child.kill('SIGTERM');

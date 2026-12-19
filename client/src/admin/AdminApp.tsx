@@ -1,5 +1,6 @@
 import { Admin, Resource } from 'react-admin';
 import polyglotI18nProvider from 'ra-i18n-polyglot';
+import './admin.css';
 import { authProvider } from './authProvider';
 import { dataProvider } from './dataProvider';
 import { UserList, UserEdit } from './resources/Users';

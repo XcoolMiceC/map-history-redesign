@@ -2,11 +2,13 @@
   "name": "cultural-chelyabinsk-2027",
   "version": "1.0.0",
   "description": "Interactive cultural map of Chelyabinsk with dual temporal layers",
-  "main": "server.js",
   "type": "module",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node dev.mjs",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server run start",
+    "server:dev": "npm --prefix server run dev",
+    "server:start": "npm --prefix server run start"
   },
   "keywords": [
     "cultural-map",
@@ -14,12 +16,5 @@
     "heritage"
   ],
   "author": "",
-  "license": "MIT",
-  "dependencies": {
-    "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^13.2.0",
-    "cookie-parser": "^1.4.7",
-    "express": "^4.18.2",
-    "jsonwebtoken": "^9.0.3"
-  }
+  "license": "MIT"
 }

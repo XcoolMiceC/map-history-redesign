@@ -252,7 +252,13 @@ void main() {
 const PAST_SRC = `${import.meta.env.BASE_URL}images/hero-past.jpg`;
 const PRESENT_SRC = `${import.meta.env.BASE_URL}images/hero-present.jpg`;
 
-export const ScrollWaveHero = memo(function ScrollWaveHero() {
+export const ScrollWaveHero = memo(function ScrollWaveHero({
+  onOpenMap,
+  onOpenMapHover,
+}: {
+  onOpenMap: () => void;
+  onOpenMapHover?: () => void;
+}) {
   const runwayRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const progressBarRef = useRef<HTMLSpanElement>(null);
@@ -549,6 +555,26 @@ export const ScrollWaveHero = memo(function ScrollWaveHero() {
         <div className="hero-inner">
           <div className="hero-copy">
             <h1 className="hero-title tabular-nums">Культурный Челябинск — 2027</h1>
+            <p className="hero-tagline">Челябинск — это не только про заводы</p>
+            <button
+              type="button"
+              className="hero-cta"
+              onMouseEnter={onOpenMapHover}
+              onFocus={onOpenMapHover}
+              onClick={onOpenMap}
+            >
+              Открыть карту
+              <svg aria-hidden="true" viewBox="0 0 16 16" className="hero-cta-arrow">
+                <path
+                  d="M3 8h10M9 4l4 4-4 4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
           </div>
 
           <div className="hero-scroll-bar">

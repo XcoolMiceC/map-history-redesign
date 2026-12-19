@@ -41,7 +41,6 @@ export interface Place {
   coords: [number, number];
   today?: LayerData;
   history?: LayerData;
-  isPublic?: boolean;
   status?: 'pending' | 'approved' | 'rejected';
   rejectReason?: string | null;
   images?: PlaceImages;
