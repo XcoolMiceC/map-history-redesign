@@ -1,4 +1,4 @@
-/node_modules
+**\node_modules
 .env
 *.txt
 test-coordinates.html
@@ -6,3 +6,6 @@ test-coordinates.html
 cultural-chelyabinsk.html
 reference.html
 *.md
+uploads/
+client/dist/
+cookies*.txt
