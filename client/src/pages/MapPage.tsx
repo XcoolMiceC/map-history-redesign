@@ -1,6 +1,7 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ymaps from 'yandex-maps';
 import { useLocation } from 'react-router-dom';
-import { Map, ObjectManager, Polyline, YMaps, ZoomControl } from '@pbe/react-yandex-maps';
+import { Map, ObjectManager, Placemark, Polyline, YMaps, ZoomControl } from '@pbe/react-yandex-maps';
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
@@ -22,8 +23,8 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '@/context';
-import type { LayerKey, Place, Route as CulturalRoute } from '@/types';
-import { api } from '@/api';
+import type { LayerKey, Place, Route as CulturalRoute, RouteStop } from '@/types';
+import { api, type CulturalRouteDto } from '@/api';
 import { showToast } from '@/utils';
 import { getMarkerIcon, MAP_FILTERS } from '@/lib/markers';
 import { EraTimelineScrubber } from '@/components/effects/EraTimelineScrubber';
@@ -75,6 +76,7 @@ interface YandexMapCanvasProps {
   }>;
   routeOpen: boolean;
   routePolylineCoords: [number, number][];
+  routeStops: Array<{ num: number; title: string; coords: [number, number] }>;
   activeColor: string;
   onMapRef: (map: ymaps.Map | null) => void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -85,18 +87,21 @@ const YandexMapCanvas = memo(function YandexMapCanvas({
   features,
   routeOpen,
   routePolylineCoords,
+  routeStops,
   activeColor,
   onMapRef,
   onOmRef,
 }: YandexMapCanvasProps) {
   const polylineOptions = useMemo(
     () => ({
+      // Solid dark line when real routing geometry is available,
+      // dashed fallback when we only have stop-to-stop segments.
       strokeColor: activeColor,
-      strokeWidth: 5,
+      strokeWidth: 4,
       strokeOpacity: 0.9,
-      strokeStyle: 'shortdash',
+      strokeStyle: routePolylineCoords.length > 2 ? 'solid' : 'shortdash',
     }),
-    [activeColor],
+    [activeColor, routePolylineCoords.length],
   );
 
   return (
@@ -119,6 +124,16 @@ const YandexMapCanvas = memo(function YandexMapCanvas({
           {routeOpen && routePolylineCoords.length >= 2 && (
             <Polyline geometry={routePolylineCoords} options={polylineOptions} />
           )}
+
+          {/* Stop markers for the open route */}
+          {routeOpen && routeStops.map((stop) => (
+            <Placemark
+              key={`route-stop-${stop.num}`}
+              geometry={stop.coords}
+              properties={{ hintContent: `${stop.num}. ${stop.title}` }}
+              options={{ preset: 'islands#greenStretchyIcon' }}
+            />
+          ))}
 
           <ZoomControl options={ZOOM_CONTROL_OPTIONS} />
         </Map>
@@ -173,7 +188,9 @@ export function MapPage() {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [routeOpen, setRouteOpen] = useState(false);
-  const [route, setRoute] = useState<CulturalRoute | null>(null);
+  const [route, setRoute] = useState<CulturalRoute | CulturalRouteDto | null>(null);
+  const [routeGeometry, setRouteGeometry] = useState<[number, number][] | null>(null);
+  const multiRouteRef = useRef<ymaps.multiRouter.MultiRoute | null>(null);
   const [storyOpen, setStoryOpen] = useState(false);
   const [storyMounted, setStoryMounted] = useState(false);
   const [sheetMode, setSheetMode] = useState<SheetMode>('collapsed');
@@ -191,10 +208,17 @@ export function MapPage() {
 
   // Open route drawer automatically if navigated from RoutesPage with openRoute state
   useEffect(() => {
-    const state = location.state as { openRoute?: boolean } | null;
+    const state = location.state as { openRoute?: boolean; routeSlug?: string } | null;
     if (state?.openRoute) {
       selectPlace(null);
       setRouteOpen(true);
+      if (state.routeSlug) {
+        void api.culturalRoutes.getById(state.routeSlug).then((res) => {
+          if (res.ok) {
+            setRoute(res.data as CulturalRouteDto);
+          }
+        });
+      }
     }
   }, [location.state, selectPlace]);
 
@@ -211,6 +235,88 @@ export function MapPage() {
       });
     }
   }, [routeOpen, route]);
+
+  // When a route is open, resolve stop coordinates and build the driving
+  // route via ymaps.multiRouter so the line follows roads.
+  const routeStopCoords = useMemo<[number, number][]>(() => {
+    if (!routeOpen || !route) return [];
+    const stops = (route as CulturalRouteDto).stops ?? (route as CulturalRoute).stops ?? [];
+    const coords: [number, number][] = [];
+    for (const stop of stops) {
+      // New DTO: coords field directly; legacy Route: resolve placeId via places
+      const direct = (stop as { coords?: [number, number] | null }).coords;
+      if (direct) {
+        coords.push(direct);
+        continue;
+      }
+      const p = places.find((item) => item.id === stop.placeId);
+      if (p) coords.push(p.coords);
+    }
+    return coords;
+  }, [routeOpen, route, places]);
+
+  // Build / refresh multiRouter when stop coords change
+  const routeStopsKey = routeStopCoords.map((c) => c.join(',')).join('|');
+  useEffect(() => {
+    if (!mapInstance || !routeOpen || routeStopCoords.length < 2) {
+      setRouteGeometry(null);
+      if (multiRouteRef.current && mapInstance) {
+        try { mapInstance.geoObjects.remove(multiRouteRef.current); } catch { /* */ }
+        multiRouteRef.current = null;
+      }
+      return;
+    }
+
+    if (multiRouteRef.current) {
+      try { mapInstance.geoObjects.remove(multiRouteRef.current); } catch { /* */ }
+      multiRouteRef.current = null;
+    }
+    setRouteGeometry(null);
+
+    const referencePoints = routeStopCoords.map((c) => c as number[]);
+
+    const multiRoute = new ymaps.multiRouter.MultiRoute(
+      { referencePoints, params: { routingMode: 'auto' } },
+      {
+        boundsAutoApply: true,
+        wayPointVisible: false,
+        routeActiveStrokeColor: '#1c1a17',
+        routeActiveStrokeWidth: 4,
+        routeActiveStrokeStyle: 'solid',
+        routeActiveStrokeOpacity: 0.9,
+      },
+    );
+
+    multiRoute.events.add('update', () => {
+      const activeRoute = multiRoute.getActiveRoute();
+      if (!activeRoute) return;
+      const paths = activeRoute.getPaths();
+      const coords: [number, number][] = [];
+      paths.each((pathObj) => {
+        const geom = pathObj.geometry as unknown as { getCoordinates?: () => number[][] } | null;
+        if (geom?.getCoordinates) {
+          const c = geom.getCoordinates();
+          coords.push(...(c as [number, number][]));
+        }
+      });
+      if (coords.length >= 2) setRouteGeometry(coords);
+    });
+
+    multiRoute.events.add('error', () => { /* polyline fallback stays */ });
+
+    mapInstance.geoObjects.add(multiRoute);
+    multiRouteRef.current = multiRoute;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeStopsKey, routeOpen, mapInstance]);
+
+  // Cleanup multiRoute on unmount / route close
+  useEffect(() => {
+    return () => {
+      if (multiRouteRef.current && mapInstance) {
+        try { mapInstance.geoObjects.remove(multiRouteRef.current); } catch { /* */ }
+      }
+    };
+  }, [mapInstance]);
 
   const displayedPlaces = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -301,22 +407,9 @@ export function MapPage() {
 
   const routePolylineCoords = useMemo<[number, number][]>(() => {
     if (!routeOpen || !route) return [];
-    const seenCoords: [number, number][] = [];
-    for (const stop of route.stops) {
-      const p = places.find((item) => item.id === stop.placeId);
-      if (p) {
-        const last = seenCoords[seenCoords.length - 1];
-        if (!last || last[0] !== p.coords[0] || last[1] !== p.coords[1]) {
-          seenCoords.push(p.coords);
-        }
-      }
-    }
-    if (seenCoords.length === 2) {
-      const theatre = places.find((item) => item.id === 'theatre');
-      if (theatre) seenCoords.unshift(theatre.coords);
-    }
-    return seenCoords;
-  }, [routeOpen, route, places]);
+    if (routeGeometry && routeGeometry.length >= 2) return routeGeometry;
+    return routeStopCoords;
+  }, [routeOpen, route, routeGeometry, routeStopCoords]);
 
   const handleSelectPlace = useCallback(
     (place: Place) => {
@@ -348,6 +441,20 @@ export function MapPage() {
     : currentPlace?.images?.today || currentPlace?.images?.history || '';
   const useSyntheticSepia = isHistory && !hasHistoryImg && hasTodayImg;
 
+  // Resolve route stops to { num, title, coords } for the map markers
+  const routeStopMarkers = useMemo(() => {
+    if (!routeOpen || !route) return [];
+    const stops = (route as CulturalRouteDto).stops ?? (route as CulturalRoute).stops ?? [];
+    return stops
+      .map((stop) => {
+        const coords =
+          (stop as { coords?: [number, number] | null }).coords ??
+          places.find((p) => p.id === stop.placeId)?.coords;
+        return coords ? { num: stop.num, title: stop.title, coords } : null;
+      })
+      .filter((s): s is { num: number; title: string; coords: [number, number] } => s !== null);
+  }, [routeOpen, route, places]);
+
   return (
     <MotionConfig reducedMotion="user">
     <main
@@ -360,6 +467,7 @@ export function MapPage() {
         features={features}
         routeOpen={routeOpen}
         routePolylineCoords={routePolylineCoords}
+        routeStops={routeStopMarkers}
         activeColor={activeColor}
         onMapRef={handleMapRef}
         onOmRef={handleOmRef}

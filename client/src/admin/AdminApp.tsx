@@ -6,6 +6,8 @@ import { dataProvider } from './dataProvider';
 import { UserList, UserEdit } from './resources/Users';
 import { PlaceList, PlaceEdit, PlaceShow } from './resources/Places';
 import { QueueList, QueueShow } from './resources/Queue';
+import { AfishaList, AfishaCreate, AfishaEdit } from './resources/Afisha';
+import { RouteList, RouteCreate, RouteEdit } from './resources/Routes';
 import { adminTheme } from './theme';
 
 // Russian interface for everything react-admin renders by default
@@ -15,6 +17,8 @@ const russianMessages = {
     'moderator/queue': { name: 'Очередь на проверку |||| Очередь на проверку' },
     'moderator/places': { name: 'Метка |||| Метки' },
     'admin/users': { name: 'Пользователь |||| Пользователи' },
+    'admin/afisha': { name: 'Событие |||| Афиша' },
+    'admin/routes': { name: 'Маршрут |||| Маршруты' },
   },
   ra: {
     action: {
@@ -137,6 +141,20 @@ export function AdminApp() {
       <Resource name="moderator/queue" list={QueueList} show={QueueShow} options={{ label: 'Очередь на проверку' }} />
       <Resource name="moderator/places" list={PlaceList} edit={PlaceEdit} show={PlaceShow} options={{ label: 'Метки' }} />
       <Resource name="admin/users" list={UserList} edit={UserEdit} options={{ label: 'Пользователи' }} />
+      <Resource
+        name="admin/afisha"
+        list={AfishaList}
+        create={AfishaCreate}
+        edit={AfishaEdit}
+        options={{ label: 'Афиша' }}
+      />
+      <Resource
+        name="admin/routes"
+        list={RouteList}
+        create={RouteCreate}
+        edit={RouteEdit}
+        options={{ label: 'Маршруты' }}
+      />
     </Admin>
   );
 }

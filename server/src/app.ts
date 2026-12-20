@@ -17,6 +17,7 @@ import { placesRoutes } from './modules/places/places.routes.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
 import { favoritesRoutes } from './modules/favorites/favorites.routes.js';
 import { uploadRoutes } from './modules/upload/upload.routes.js';
+import { contentRoutes } from './modules/content/content.routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -88,6 +89,9 @@ export async function buildApp(env: Env) {
 
   // Upload
   await app.register(uploadRoutes, { prefix: '/api', auth });
+
+  // Afisha + cultural routes (public reads, moderator writes)
+  await app.register(contentRoutes, { prefix: '/api', prisma: app.prisma, roles });
 
   // Serve the built React client (production mode). In dev the Vite server
   // on :5173 handles the frontend and proxies /api here, so we skip this

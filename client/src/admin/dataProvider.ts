@@ -97,6 +97,15 @@ const impl = {
     const { field, order } = params.sort || {};
     const query = filterParams(params.filter);
 
+    // Admin-managed content resources (afisha events, cultural routes)
+    // return flat arrays from the server; we page them client-side.
+    if (resource === 'admin/afisha' || resource === 'admin/routes') {
+      const { json } = await httpClient(`/api/${resource}`);
+      const all = (Array.isArray(json) ? json : []) as AnyRec[];
+      const start = (page - 1) * perPage;
+      return { data: all.slice(start, start + perPage) as Rec[], total: all.length };
+    }
+
     if (resource === 'moderator/queue') {
       // The queue endpoint ignores paging; the list is short by nature
       const { json } = await httpClient('/api/moderator/queue');
@@ -116,6 +125,13 @@ const impl = {
   },
 
   getOne: async (resource: string, params: GetOneP) => {
+    if (resource === 'admin/afisha' || resource === 'admin/routes') {
+      const { json } = await httpClient(`/api/${resource}`);
+      const rows = (Array.isArray(json) ? json : []) as AnyRec[];
+      const found = rows.find((r) => String(r.dbId) === String(params.id) || r.id === params.id);
+      if (!found) throw new Error('Запись не найдена');
+      return { data: found as Rec };
+    }
     const id = resource.startsWith('moderator/') ? placeId(params.id) : params.id;
     const { json } = await httpClient(`/api/${resource}/${id}`);
     return { data: (resource.startsWith('moderator/') ? normalizePlace(json) : json) as Rec };

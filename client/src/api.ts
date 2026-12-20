@@ -283,6 +283,44 @@ export interface AuthResponse {
   error?: string;
 }
 
+// ---------- afisha & routes (admin-managed content) ----------
+
+export interface AfishaEventDto {
+  id: string;
+  dbId: number;
+  title: string;
+  description: string;
+  venue: string;
+  placeId: string | null;
+  category: string;
+  categoryName: string;
+  price: string;
+  image: string | null;
+  date: string;
+  status: 'draft' | 'published';
+}
+
+export interface RouteStopDto {
+  num: number;
+  title: string;
+  desc: string;
+  placeId: string | null;
+  coords: [number, number] | null;
+}
+
+export interface CulturalRouteDto {
+  id: string;
+  dbId: number;
+  slug: string;
+  title: string;
+  audience: string;
+  description: string;
+  duration: string;
+  budget: string;
+  status: 'draft' | 'published';
+  stops: RouteStopDto[];
+}
+
 export const api = {
   auth: {
     login(email: string, password: string) {
@@ -478,5 +516,66 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ data: dataUrl }),
     });
+  },
+
+  afisha: {
+    list() {
+      if (IS_STATIC_DEMO) {
+        return Promise.resolve({ ok: true, status: 200, data: [] as AfishaEventDto[] });
+      }
+      return request<AfishaEventDto[]>('/api/afisha');
+    },
+    adminList() {
+      return request<AfishaEventDto[]>('/api/admin/afisha');
+    },
+    create(payload: Record<string, unknown>) {
+      return request<{ success: boolean; event: AfishaEventDto }>('/api/admin/afisha', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    update(id: number, payload: Record<string, unknown>) {
+      return request<{ success: boolean; event: AfishaEventDto }>(`/api/admin/afisha/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+    },
+    remove(id: number) {
+      return request<{ success: boolean }>(`/api/admin/afisha/${id}`, { method: 'DELETE' });
+    },
+  },
+
+  culturalRoutes: {
+    list() {
+      if (IS_STATIC_DEMO) {
+        return Promise.resolve({ ok: true, status: 200, data: [] as CulturalRouteDto[] });
+      }
+      return request<CulturalRouteDto[]>('/api/routes');
+    },
+    getById(id: string) {
+      if (IS_STATIC_DEMO) {
+        const found = STATIC_ROUTES.find((r) => r.id === id) ?? STATIC_ROUTES[0];
+        return Promise.resolve({ ok: true, status: 200, data: found as unknown as CulturalRouteDto });
+      }
+      return request<CulturalRouteDto>(`/api/routes/${id}`);
+    },
+    adminList() {
+      return request<CulturalRouteDto[]>('/api/admin/routes');
+    },
+    create(payload: Record<string, unknown>) {
+      return request<{ success: boolean; route: CulturalRouteDto }>('/api/admin/routes', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    update(id: number, payload: Record<string, unknown>) {
+      return request<{ success: boolean; route: CulturalRouteDto }>(`/api/admin/routes/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+    },
+    remove(id: number) {
+      return request<{ success: boolean }>(`/api/admin/routes/${id}`, { method: 'DELETE' });
+    },
   },
 };
