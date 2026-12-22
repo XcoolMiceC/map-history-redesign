@@ -12,10 +12,9 @@ function parseDbId(id: string): number {
 
 type IdParams = { Params: { id: string } };
 
-export async function placesRoutes(app: FastifyInstance, opts: { prisma: PrismaClient; auth: AuthGuards; roles: RoleGuards }) {
+export async function placesRoutes(app: FastifyInstance, opts: { prisma: PrismaClient; auth: AuthGuards }) {
   const service: PlacesService = makePlacesService(opts.prisma);
   const { optionalAuth, requireAuth } = opts.auth;
-  const { requireModerator } = opts.roles;
 
   // GET /api/places — public list: system + approved user places
   app.get('/places', { preHandler: optionalAuth }, async (req) => {
@@ -114,6 +113,15 @@ export async function placesRoutes(app: FastifyInstance, opts: { prisma: PrismaC
     const places = await service.getByUser(req.userId!);
     return places.map(formatUserPlace);
   });
+}
+
+// Moderator routes — mounted exclusively under the obfuscated admin API prefix.
+export async function placesModeratorRoutes(
+  app: FastifyInstance,
+  opts: { prisma: PrismaClient; roles: RoleGuards },
+) {
+  const service: PlacesService = makePlacesService(opts.prisma);
+  const { requireModerator } = opts.roles;
 
   // --- moderation ---
 

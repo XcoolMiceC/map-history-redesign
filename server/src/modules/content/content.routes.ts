@@ -125,12 +125,11 @@ function formatRoute(r: {
   };
 }
 
-export async function contentRoutes(
+export async function contentPublicRoutes(
   app: FastifyInstance,
-  opts: { prisma: PrismaClient; roles: RoleGuards },
+  opts: { prisma: PrismaClient },
 ) {
   const service = makeContentService(opts.prisma);
-  const { requireModerator, requireAdmin } = opts.roles;
 
   async function resolveRouteRecord(rawId: string) {
     if (/^\d+$/.test(rawId)) {
@@ -178,6 +177,22 @@ export async function contentRoutes(
     }
     return reply.status(404).send({ error: 'Маршрут не найден' });
   });
+}
+
+// Privileged content routes — mounted exclusively under the obfuscated admin API prefix.
+export async function contentAdminRoutes(
+  app: FastifyInstance,
+  opts: { prisma: PrismaClient; roles: RoleGuards },
+) {
+  const service = makeContentService(opts.prisma);
+  const { requireModerator, requireAdmin } = opts.roles;
+
+  async function resolveRouteRecord(rawId: string) {
+    if (/^\d+$/.test(rawId)) {
+      return service.getRoute(parseInt(rawId, 10));
+    }
+    return service.getRouteBySlug(rawId);
+  }
 
   // ---------- admin / moderator ----------
 

@@ -1,4 +1,5 @@
 import type { FavoriteRow, Place, Route, User } from './types';
+import { getAdminApiBase } from './lib/adminConfig';
 
 const BASE = import.meta.env.BASE_URL || '/';
 const IS_STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === 'true';
@@ -408,11 +409,11 @@ export const api = {
 
   admin: {
     stats() {
-      return request<AdminStats>('/api/admin/stats');
+      return request<AdminStats>(`${getAdminApiBase()}/admin/stats`);
     },
     revokeUserSessions(userId: number | string) {
       return request<{ success: boolean; revoked: number }>(
-        `/api/admin/users/${userId}/revoke-sessions`,
+        `${getAdminApiBase()}/admin/users/${userId}/revoke-sessions`,
         { method: 'POST' },
       );
     },
@@ -529,22 +530,31 @@ export const api = {
       return request<AfishaEventDto[]>('/api/afisha');
     },
     adminList() {
-      return request<AfishaEventDto[]>('/api/admin/afisha');
+      return request<AfishaEventDto[]>(`${getAdminApiBase()}/admin/afisha`);
     },
     create(payload: Record<string, unknown>) {
-      return request<{ success: boolean; event: AfishaEventDto; error?: string }>('/api/admin/afisha', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
+      return request<{ success: boolean; event: AfishaEventDto; error?: string }>(
+        `${getAdminApiBase()}/admin/afisha`,
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+      );
     },
     update(id: number, payload: Record<string, unknown>) {
-      return request<{ success: boolean; event: AfishaEventDto; error?: string }>(`/api/admin/afisha/${id}`, {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      });
+      return request<{ success: boolean; event: AfishaEventDto; error?: string }>(
+        `${getAdminApiBase()}/admin/afisha/${id}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        },
+      );
     },
     remove(id: number) {
-      return request<{ success: boolean; error?: string }>(`/api/admin/afisha/${id}`, { method: 'DELETE' });
+      return request<{ success: boolean; error?: string }>(
+        `${getAdminApiBase()}/admin/afisha/${id}`,
+        { method: 'DELETE' },
+      );
     },
   },
 
@@ -563,22 +573,31 @@ export const api = {
       return request<CulturalRouteDto>(`/api/routes/${id}`);
     },
     adminList() {
-      return request<CulturalRouteDto[]>('/api/admin/routes');
+      return request<CulturalRouteDto[]>(`${getAdminApiBase()}/admin/routes`);
     },
     create(payload: Record<string, unknown>) {
-      return request<{ success: boolean; route: CulturalRouteDto; error?: string }>('/api/admin/routes', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
+      return request<{ success: boolean; route: CulturalRouteDto; error?: string }>(
+        `${getAdminApiBase()}/admin/routes`,
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+      );
     },
     update(id: number, payload: Record<string, unknown>) {
-      return request<{ success: boolean; route: CulturalRouteDto; error?: string }>(`/api/admin/routes/${id}`, {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      });
+      return request<{ success: boolean; route: CulturalRouteDto; error?: string }>(
+        `${getAdminApiBase()}/admin/routes/${id}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        },
+      );
     },
     remove(id: number) {
-      return request<{ success: boolean; error?: string }>(`/api/admin/routes/${id}`, { method: 'DELETE' });
+      return request<{ success: boolean; error?: string }>(
+        `${getAdminApiBase()}/admin/routes/${id}`,
+        { method: 'DELETE' },
+      );
     },
   },
 };

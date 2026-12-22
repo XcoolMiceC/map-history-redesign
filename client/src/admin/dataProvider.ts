@@ -1,6 +1,7 @@
 import type { DataProvider, RaRecord } from 'react-admin';
 import { HttpError } from 'react-admin';
 import { getCsrfToken, refreshAuthSession } from '../api';
+import { getAdminApiBase } from '../lib/adminConfig';
 
 // ---------------------------------------------------------------------------
 // Authenticated HTTP client for React-Admin (cookies + CSRF + silent refresh)
@@ -259,7 +260,7 @@ const impl = {
     // Admin-managed content resources (afisha events, cultural routes)
     // return flat arrays from the server; filter, sort, and page client-side.
     if (resource === 'admin/afisha' || resource === 'admin/routes') {
-      const { json } = await adminHttpClient(`/api/${resource}`);
+      const { json } = await adminHttpClient(`${getAdminApiBase()}/${resource}`);
       let all = ((Array.isArray(json) ? json : []) as AnyRec[]).map(
         resource === 'admin/afisha' ? normalizeAfisha : normalizeRoute,
       );
@@ -287,7 +288,7 @@ const impl = {
     }
 
     if (resource === 'moderator/queue') {
-      const { json } = await adminHttpClient('/api/moderator/queue');
+      const { json } = await adminHttpClient(`${getAdminApiBase()}/moderator/queue`);
       const all = ((Array.isArray(json) ? json : []) as AnyRec[]).map(
         normalizePlace as (r: AnyRec) => Rec,
       );
@@ -300,7 +301,7 @@ const impl = {
     query.append('perPage', String(perPage));
     if (field && order) query.append('sort', `${field}:${order}`);
 
-    const { json } = await adminHttpClient(`/api/${resource}?${query.toString()}`);
+    const { json } = await adminHttpClient(`${getAdminApiBase()}/${resource}?${query.toString()}`);
     const rows: AnyRec[] = Array.isArray(json) ? json : json.data || [];
     const data = (resource.startsWith('moderator/') ? rows.map(normalizePlace) : rows) as Rec[];
     return { data, total: json.total ?? data.length };
@@ -308,7 +309,7 @@ const impl = {
 
   getOne: async (resource: string, params: GetOneP) => {
     const id = serverIdFor(resource, params.id);
-    const { json } = await adminHttpClient(`/api/${resource}/${id}`);
+    const { json } = await adminHttpClient(`${getAdminApiBase()}/${resource}/${id}`);
     if (resource === 'admin/afisha') {
       return { data: normalizeAfisha(json as AnyRec) as Rec };
     }
@@ -319,7 +320,7 @@ const impl = {
   },
 
   getMany: async (resource: string, params: GetManyP) => {
-    const { json } = await adminHttpClient(`/api/${resource}?ids=${params.ids.join(',')}`);
+    const { json } = await adminHttpClient(`${getAdminApiBase()}/${resource}?ids=${params.ids.join(',')}`);
     const rows: AnyRec[] = Array.isArray(json) ? json : json.data || [];
     return { data: rows as Rec[] };
   },
@@ -335,7 +336,7 @@ const impl = {
           ? toAfishaPayload(params.data)
           : params.data;
 
-    const { json } = await adminHttpClient(`/api/${resource}/${id}`, {
+    const { json } = await adminHttpClient(`${getAdminApiBase()}/${resource}/${id}`, {
       method: 'PUT',
       body: JSON.stringify(body),
     });
@@ -355,7 +356,7 @@ const impl = {
             : resource === 'admin/afisha'
               ? toAfishaPayload(params.data)
               : params.data;
-        return adminHttpClient(`/api/${resource}/${sid}`, {
+        return adminHttpClient(`${getAdminApiBase()}/${resource}/${sid}`, {
           method: 'PUT',
           body: JSON.stringify(body),
         }).then(({ json }) => {
@@ -377,7 +378,7 @@ const impl = {
           ? toPlacePayload(params.data)
           : params.data;
 
-    const { json } = await adminHttpClient(`/api/${resource}`, {
+    const { json } = await adminHttpClient(`${getAdminApiBase()}/${resource}`, {
       method: 'POST',
       body: JSON.stringify(body),
     });
@@ -389,14 +390,14 @@ const impl = {
 
   delete: async (resource: string, params: DeleteP) => {
     const id = serverIdFor(resource, params.id, params.previousData as AnyRec | undefined);
-    await adminHttpClient(`/api/${resource}/${id}`, { method: 'DELETE' });
+    await adminHttpClient(`${getAdminApiBase()}/${resource}/${id}`, { method: 'DELETE' });
     return { data: { id: params.id } as unknown as RaRecord };
   },
 
   deleteMany: async (resource: string, params: DeleteManyP) => {
     await Promise.all(
       params.ids.map((id: string | number) =>
-        adminHttpClient(`/api/${resource}/${serverIdFor(resource, id)}`, { method: 'DELETE' }),
+        adminHttpClient(`${getAdminApiBase()}/${resource}/${serverIdFor(resource, id)}`, { method: 'DELETE' }),
       ),
     );
     return { data: params.ids };
