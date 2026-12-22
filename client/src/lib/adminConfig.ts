@@ -1,13 +1,12 @@
 // Client-side resolver for obfuscated admin UI path & privileged API prefix.
 //
-// URL shape:
+// URL shape (on the standalone frontend service):
 //   UI:  /<24-hex-token>/users, /<24-hex-token>/afisha, /<24-hex-token>/routes, ...
 //   API: /api/<20-hex-token>/users, /api/<20-hex-token>/afisha, ...
 //
-// In production, Fastify injects <meta name="admin-path"> and <meta name="admin-api">
-// ONLY into HTML served at the valid secret URL `/<uiToken>`.
-// In Vite dev mode, the SPA verifies the 24-hex token segment via GET /api/admin-gate/:token
-// without ever hardcoding secrets in the bundle.
+// The standalone frontend verifies the 24-hex URL segment against the backend API
+// via GET /api/admin-gate/:token (constant-time, rate-limited) without hardcoding
+// any secret in the frontend bundle.
 
 export interface AdminConfig {
   path: string;
@@ -15,7 +14,13 @@ export interface AdminConfig {
   apiPrefix: string;
 }
 
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const TOKEN_PATH_RE = /^\/([a-f0-9]{24})(?:\/|$)/i;
+
+function withApiBase(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return API_BASE ? `${API_BASE}${normalized}` : normalized;
+}
 
 function readInitialMetaConfig(): AdminConfig | null {
   if (typeof document === 'undefined') return null;
@@ -44,7 +49,7 @@ export function getAdminConfig(): AdminConfig | null {
 }
 
 export function getAdminApiBase(): string {
-  return activeConfig?.apiPrefix || '/api';
+  return withApiBase(activeConfig?.apiPrefix || '/api');
 }
 
 export function setAdminConfig(next: { path: string; apiPrefix: string }): AdminConfig | null {
@@ -63,13 +68,12 @@ export async function verifyAdminEntry(pathname: string): Promise<AdminConfig | 
   const candidateToken = extractAdminCandidateToken(pathname);
   if (!candidateToken) return null;
 
-  // Production fast-path: Fastify already verified & injected matching meta tags
   if (activeConfig && activeConfig.token === candidateToken) {
     return activeConfig;
   }
 
   try {
-    const res = await fetch(`/api/admin-gate/${encodeURIComponent(candidateToken)}`, {
+    const res = await fetch(withApiBase(`/api/admin-gate/${encodeURIComponent(candidateToken)}`), {
       credentials: 'include',
     });
     if (!res.ok) return null;
@@ -84,7 +88,7 @@ export async function verifyAdminEntry(pathname: string): Promise<AdminConfig | 
 export async function fetchStaffAdminEntry(): Promise<AdminConfig | null> {
   if (activeConfig) return activeConfig;
   try {
-    const res = await fetch('/api/auth/admin-entry', { credentials: 'include' });
+    const res = await fetch(withApiBase('/api/auth/admin-entry'), { credentials: 'include' });
     if (!res.ok) return null;
     const data = (await res.json()) as { path?: string; apiPrefix?: string };
     if (!data.path || !data.apiPrefix) return null;

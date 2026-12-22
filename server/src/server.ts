@@ -9,14 +9,13 @@ const app = await buildApp(env);
 try {
   const adminAccount = await ensureBootstrapAdmin(app.prisma, env);
 
-  await app.listen({ port: env.PORT, host: '0.0.0.0' });
-  app.log.info(`🏛️  Cultural Chelyabinsk API running at http://localhost:${env.PORT}`);
+  await app.listen({ port: env.PORT, host: env.HOST });
+  app.log.info(`🏛️  Cultural Chelyabinsk API running at http://${env.HOST}:${env.PORT}`);
 
   printAdminStartupBanner({
     env,
     adminPath: app.adminPath,
     adminAccount,
-    hasClientDist: app.hasClientDist,
   });
 } catch (error) {
   app.log.error(error);

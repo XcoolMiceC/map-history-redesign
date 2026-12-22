@@ -67,7 +67,13 @@ export function makeAuthService(prisma: PrismaClient, tokens: TokenService) {
     },
 
     cookieOptions() {
-      return { httpOnly: true, maxAge: COOKIE_MAX_AGE_MS / 1000, sameSite: 'strict' as const, path: '/' };
+      return {
+        httpOnly: true,
+        maxAge: COOKIE_MAX_AGE_MS / 1000,
+        sameSite: 'lax' as const,
+        secure: String(process.env.COOKIE_SECURE ?? '').toLowerCase() === 'true',
+        path: '/',
+      };
     },
   };
 }

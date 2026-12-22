@@ -44,14 +44,29 @@ const optionalNonEmpty = (minLen = 1) =>
     z.string().min(minLen).optional(),
   );
 
-// Fails fast on startup rather than silently falling back to an insecure
-// default (the old auth.js had `JWT_SECRET || 'hardcoded-secret'`, which we
-// are deliberately not carrying over).
+// Fails fast on startup rather than silently falling back to an insecure default.
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  HOST: z
+    .preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().optional())
+    .default('0.0.0.0'),
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be set to a long random value'),
+  // Comma-separated list of allowed frontend origins (e.g. "http://localhost:5173,http://192.168.1.10:5173").
+  // Leave empty or "*" to reflect the requesting Origin (convenient for LAN / multi-machine dev).
+  CORS_ORIGIN: optionalNonEmpty(1),
+  // Public URL where the standalone frontend service runs (used for printing the admin link).
+  FRONTEND_URL: z
+    .preprocess(
+      (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+      z.string().url().optional(),
+    )
+    .default('http://localhost:5173'),
+  // Set COOKIE_SECURE=true only when serving over HTTPS.
+  COOKIE_SECURE: z
+    .preprocess((v) => String(v ?? '').toLowerCase() === 'true', z.boolean())
+    .default(false),
   // Secret seed for obfuscated admin UI & API endpoints. When omitted, a fresh
   // cryptographically random secret is generated for the current server run.
   ADMIN_PATH_SECRET: optionalNonEmpty(16),
@@ -72,12 +87,6 @@ const envSchema = z.object({
   ADMIN_RESET_PASSWORD: z
     .preprocess((v) => String(v ?? '').toLowerCase() === 'true', z.boolean())
     .default(false),
-  DEV_CLIENT_URL: z
-    .preprocess(
-      (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-      z.string().url().optional(),
-    )
-    .default('http://localhost:5173'),
 });
 
 export type Env = z.infer<typeof envSchema>;

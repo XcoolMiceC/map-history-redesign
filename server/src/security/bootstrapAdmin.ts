@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import os from 'os';
 import bcrypt from 'bcryptjs';
 import type { PrismaClient } from '@prisma/client';
 import type { Env } from '../env.js';
@@ -15,6 +16,19 @@ function generateReadablePassword(): string {
   return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
 }
 
+function detectLanIp(): string | null {
+  const ifaces = os.networkInterfaces();
+  for (const entries of Object.values(ifaces)) {
+    if (!entries) continue;
+    for (const info of entries) {
+      if (info.family === 'IPv4' && !info.internal) {
+        return info.address;
+      }
+    }
+  }
+  return null;
+}
+
 export interface BootstrapAdminResult {
   email: string;
   name: string;
@@ -23,19 +37,6 @@ export interface BootstrapAdminResult {
   status: 'created' | 'updated' | 'existing';
 }
 
-/**
- * Ensures an administrator profile exists on server startup.
- *
- * - First boot (or no admin with ADMIN_EMAIL yet): creates the admin account with
- *   ADMIN_PASSWORD (from .env) or a fresh cryptographically random password.
- * - Subsequent boots:
- *   - If ADMIN_PASSWORD is set in .env (or ADMIN_RESET_PASSWORD=true) -> keeps
- *     the password synced so printed credentials always work.
- *   - In development without ADMIN_PASSWORD -> generates a fresh session password
- *     for the bootstrap account on each launch and prints it in the terminal.
- *   - In production without ADMIN_PASSWORD / ADMIN_RESET_PASSWORD -> preserves
- *     the existing password hash without overwriting it.
- */
 export async function ensureBootstrapAdmin(
   prisma: PrismaClient,
   env: Env,
@@ -59,7 +60,6 @@ export async function ensureBootstrapAdmin(
     return { email, name, password: plainPassword, status: 'created' };
   }
 
-  // Account exists — make sure it has admin role
   const needsRoleFix = existingByEmail.role !== 'admin';
 
   if (env.ADMIN_PASSWORD) {
@@ -119,24 +119,34 @@ export function printAdminStartupBanner(opts: {
   env: Env;
   adminPath: AdminPath;
   adminAccount: BootstrapAdminResult;
-  hasClientDist: boolean;
 }) {
-  const { env, adminPath, adminAccount, hasClientDist } = opts;
-  const serverBase = `http://localhost:${env.PORT}`;
-  const devBase = env.DEV_CLIENT_URL.replace(/\/+$/, '');
+  const { env, adminPath, adminAccount } = opts;
+  const frontendBase = env.FRONTEND_URL.replace(/\/+$/, '');
+  const lanIp = detectLanIp();
+
+  let frontendPort = '5173';
+  try {
+    const parsed = new URL(frontendBase);
+    frontendPort = parsed.port || (parsed.protocol === 'https:' ? '443' : '80');
+  } catch {
+    // keep default
+  }
 
   const lines: string[] = [
     '',
     '====================================================================',
-    '  🔐 АДМИН-ПАНЕЛЬ (ОБФУСЦИРОВАННЫЙ ДОСТУП)',
+    '  🔐 АДМИН-ПАНЕЛЬ И СЕРВИСЫ (РАЗДЕЛЬНЫЙ ЗАПУСК)',
     '====================================================================',
+    `  Бэкенд API (local):  http://localhost:${env.PORT}`,
   ];
 
-  if (env.NODE_ENV === 'development') {
-    lines.push(`  Ссылка (Vite dev):   ${devBase}${adminPath.path}`);
+  if (lanIp) {
+    lines.push(`  Бэкенд API (LAN):    http://${lanIp}:${env.PORT}`);
   }
-  if (hasClientDist || env.NODE_ENV !== 'development') {
-    lines.push(`  Ссылка (Server):     ${serverBase}${adminPath.path}`);
+
+  lines.push(`  Админка (local):     ${frontendBase}${adminPath.path}`);
+  if (lanIp) {
+    lines.push(`  Админка (LAN):       http://${lanIp}:${frontendPort}${adminPath.path}`);
   }
   lines.push(`  API-префикс админки: ${adminPath.apiPrefix}`);
   lines.push(
@@ -145,7 +155,9 @@ export function printAdminStartupBanner(opts: {
       : '  Режим пути:          постоянный (из ADMIN_PATH_SECRET)',
   );
   lines.push('--------------------------------------------------------------------');
-  lines.push(`  Профиль админа:      ${adminAccount.name} (${adminAccount.status === 'created' ? 'создан при запуске' : 'готов к входу'})`);
+  lines.push(
+    `  Профиль админа:      ${adminAccount.name} (${adminAccount.status === 'created' ? 'создан при запуске' : 'готов к входу'})`,
+  );
   lines.push(`  Логин (Email):       ${adminAccount.email}`);
   lines.push(
     adminAccount.password

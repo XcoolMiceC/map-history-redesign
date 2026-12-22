@@ -1,6 +1,6 @@
 import type { DataProvider, RaRecord } from 'react-admin';
 import { HttpError } from 'react-admin';
-import { getCsrfToken, refreshAuthSession } from '../api';
+import { apiUrl, captureCsrfToken, getCsrfToken, refreshAuthSession } from '../api';
 import { getAdminApiBase } from '../lib/adminConfig';
 
 // ---------------------------------------------------------------------------
@@ -25,12 +25,13 @@ async function performAdminFetch(url: string, options: AdminFetchOptions = {}) {
     if (csrf) headers.set('X-CSRF-Token', csrf);
   }
 
-  const res = await fetch(url, {
+  const res = await fetch(apiUrl(url), {
     method,
     body: options.body,
     headers,
     credentials: 'include',
   });
+  captureCsrfToken(res);
 
   const text = await res.text();
   let json: unknown = {};

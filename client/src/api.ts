@@ -3,15 +3,34 @@ import { getAdminApiBase } from './lib/adminConfig';
 
 const BASE = import.meta.env.BASE_URL || '/';
 const IS_STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === 'true';
+export const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return API_BASE_URL ? `${API_BASE_URL}${normalized}` : normalized;
+}
 
 function assetUrl(relative: string): string {
   return `${BASE}${relative.replace(/^\//, '')}`;
 }
 
+let cachedCsrfToken: string | null = null;
+
+export function captureCsrfToken(res: Response): void {
+  const fromHeader = res.headers.get('x-csrf-token');
+  if (fromHeader) cachedCsrfToken = fromHeader;
+}
+
 export function getCsrfToken(): string | null {
-  if (typeof document === 'undefined') return null;
-  const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/);
-  return match ? decodeURIComponent(match[1]) : null;
+  if (typeof document !== 'undefined') {
+    const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/);
+    if (match) {
+      cachedCsrfToken = decodeURIComponent(match[1]);
+      return cachedCsrfToken;
+    }
+  }
+  return cachedCsrfToken;
 }
 
 export const STATIC_SYSTEM_PLACES: Place[] = [
@@ -196,11 +215,12 @@ export async function refreshAuthSession(): Promise<boolean> {
   refreshInFlight = (async () => {
     try {
       const csrf = getCsrfToken();
-      const res = await fetch('/api/auth/refresh', {
+      const res = await fetch(apiUrl('/api/auth/refresh'), {
         method: 'POST',
         credentials: 'include',
         headers: csrf ? { 'X-CSRF-Token': csrf } : undefined,
       });
+      captureCsrfToken(res);
       return res.ok;
     } catch {
       return false;
@@ -227,11 +247,12 @@ async function rawFetch<T>(path: string, options?: RequestInit): Promise<ApiResu
       ...(options?.headers as Record<string, string> | undefined),
     };
 
-    const response = await fetch(path, {
+    const response = await fetch(apiUrl(path), {
       credentials: 'include',
       ...options,
       headers,
     });
+    captureCsrfToken(response);
 
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
