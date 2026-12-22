@@ -71,9 +71,8 @@ export async function adminRoutes(
 
     if (search) {
       for (const word of search.toLowerCase().split(/\s+/).filter(Boolean)) {
-        const like = `%${word}%`;
         andConditions.push({
-          OR: [{ name: { contains: like } }, { email: { contains: like } }],
+          OR: [{ name: { contains: word } }, { email: { contains: word } }],
         });
       }
     }
@@ -102,6 +101,28 @@ export async function adminRoutes(
         created_at: u.createdAt.toISOString(),
       })),
       total,
+    };
+  });
+
+  // GET /api/admin/users/:id — single user details for react-admin Edit view
+  app.get<IdParams>('/admin/users/:id', { preHandler: requireAdmin }, async (req, reply) => {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return reply.status(400).send({ error: 'Некорректный ID пользователя' });
+    }
+    const user = await prisma.user.findUnique({
+      where: { id },
+      select: { id: true, email: true, name: true, role: true, createdAt: true },
+    });
+    if (!user) {
+      return reply.status(404).send({ error: 'Пользователь не найден' });
+    }
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      created_at: user.createdAt.toISOString(),
     };
   });
 

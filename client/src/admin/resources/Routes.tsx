@@ -13,7 +13,8 @@ import {
   useRecordContext,
   useRedirect,
 } from 'react-admin';
-import { Chip } from '@mui/material';
+import { Box, Chip } from '@mui/material';
+import { AdminEmpty } from '../components/AdminEmpty';
 import { Map, Placemark, Polyline, YMaps, ZoomControl } from '@pbe/react-yandex-maps';
 import {
   ArrowDown,
@@ -434,13 +435,13 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
   };
 
   return (
-    <div
-      style={{
+    <Box
+      sx={{
         display: 'grid',
-        gridTemplateColumns: 'minmax(340px, 430px) 1fr',
-        gap: 18,
+        gridTemplateColumns: { xs: '1fr', lg: 'minmax(350px, 430px) 1fr' },
+        gap: 2.5,
         minHeight: '76vh',
-        padding: 18,
+        p: 2.5,
       }}
     >
       {/* Left — metadata & interactive stops list */}
@@ -1112,7 +1113,7 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
           </div>
         )}
       </div>
-    </div>
+    </Box>
   );
 }
 
@@ -1138,10 +1139,19 @@ const routeFilters = [
 
 export const RouteList = () => (
   <List
+    title="Маршруты"
     filters={routeFilters}
     sort={{ field: 'title', order: 'ASC' }}
     perPage={50}
     exporter={false}
+    empty={
+      <AdminEmpty
+        title="Маршрутов пока нет"
+        description="Создайте первый культурный маршрут — точки можно выбрать на карте, а линия проложится по реальным улицам."
+        canCreate
+        createLabel="Создать маршрут"
+      />
+    }
   >
     <Datagrid rowClick="edit" bulkActionButtons={false}>
       <TextField source="title" label="Название" />

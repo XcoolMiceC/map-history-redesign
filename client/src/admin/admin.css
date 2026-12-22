@@ -12,4 +12,19 @@ body,
 
 body {
   min-height: 100vh;
+  background-color: #f4f5fb;
+}
+
+/* Горизонтальный скролл таблиц на узких экранах вместо поломки вёрстки */
+.RaList-content,
+.RaDatagrid-tableWrapper {
+  overflow-x: auto;
+}
+
+/* Равномерные отступы у карточек создания и редактирования */
+.RaCreate-card,
+.RaEdit-card,
+.RaShow-card {
+  width: 100%;
+  box-sizing: border-box;
 }

@@ -104,7 +104,7 @@ export const statusNames: Record<string, string> = {
 // `coords: [lat, lon]` array. The admin works with camelCase.
 export function normalizePlace(raw: AnyRec): AnyRec {
   const p = { ...raw };
-  if (p.coords && !p.lat) {
+  if (p.coords && p.lat === undefined) {
     p.lat = (p.coords as number[])[0];
     p.lon = (p.coords as number[])[1];
   }
@@ -113,6 +113,14 @@ export function normalizePlace(raw: AnyRec): AnyRec {
   if (p.userId === undefined && p.user_id !== undefined) {
     p.userId = p.user_id;
     p.userName = p.authorName;
+  }
+  const todayObj = p.today as { desc?: string } | undefined;
+  const historyObj = p.history as { desc?: string } | undefined;
+  if (p.descriptionToday === undefined && todayObj?.desc !== undefined) {
+    p.descriptionToday = todayObj.desc;
+  }
+  if (p.descriptionHistory === undefined && historyObj?.desc !== undefined) {
+    p.descriptionHistory = historyObj.desc;
   }
   return p;
 }

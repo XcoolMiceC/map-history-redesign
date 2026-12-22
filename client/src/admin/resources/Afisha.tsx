@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Create,
   Datagrid,
@@ -18,9 +18,26 @@ import {
   useNotify,
 } from 'react-admin';
 import { useFormContext, useWatch } from 'react-hook-form';
-import { Chip, Stack, Typography } from '@mui/material';
-import { ImagePlus, Link2, MapPin, Trash2, X } from 'lucide-react';
+import { Box, Chip, Stack, Typography } from '@mui/material';
+import { Map, Placemark, YMaps, ZoomControl } from '@pbe/react-yandex-maps';
+import { Crosshair, ImagePlus, Link2, MapPin, Trash2, X } from 'lucide-react';
 import { api, type AfishaEventDto } from '../../api';
+import {
+  formatDistanceRu,
+  haversineMeters,
+  reverseGeocodeLabel,
+  type LatLon,
+  type YMapsEvent,
+  type YMapsMapInstance,
+} from '../../lib/routing';
+import { AdminEmpty } from '../components/AdminEmpty';
+
+const YMAPS_QUERY = {
+  apikey: import.meta.env.VITE_YANDEX_API_KEY || '',
+  lang: 'ru_RU' as const,
+};
+const MAP_MODULES = ['control.ZoomControl'];
+const CHELYABINSK_CENTER: LatLon = [55.1644, 61.4065];
 
 export const AFISHA_CATEGORIES = [
   { id: 'theatre', name: 'Театр' },
@@ -71,34 +88,30 @@ interface PlaceChoice {
   title: string;
   shortTitle: string;
   address: string;
+  coords: LatLon;
 }
 
 // ---------------------------------------------------------------------------
-// Venue Picker — searches map places and optionally links placeId
+// Venue Picker — searches map places and syncs with the interactive map
 // ---------------------------------------------------------------------------
 
-function VenueInput({ source, label }: { source: string; label?: string }) {
+function VenueInput({
+  source,
+  label,
+  allPlaces,
+  onSelectPlace,
+  onUnlinkPlace,
+}: {
+  source: string;
+  label?: string;
+  allPlaces: PlaceChoice[];
+  onSelectPlace: (place: PlaceChoice) => void;
+  onUnlinkPlace: () => void;
+}) {
   const { field, fieldState } = useInput({ source, label });
   const { setValue } = useFormContext();
   const placeIdValue = useWatch({ name: 'placeId' }) as string | null | undefined;
-
-  const [allPlaces, setAllPlaces] = useState<PlaceChoice[]>([]);
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    void api.places.getAll(null, null).then((res) => {
-      if (res.ok) {
-        setAllPlaces(
-          res.data.map((p) => ({
-            id: p.id,
-            title: p.title,
-            shortTitle: p.shortTitle,
-            address: p.address,
-          })),
-        );
-      }
-    });
-  }, []);
 
   const currentQuery = String(field.value ?? '').trim().toLowerCase();
 
@@ -121,7 +134,9 @@ function VenueInput({ source, label }: { source: string; label?: string }) {
 
   return (
     <div style={{ position: 'relative', width: '100%', marginBottom: 16 }}>
-      <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+      <label
+        style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}
+      >
         {label}
       </label>
       <div style={{ position: 'relative' }}>
@@ -129,7 +144,7 @@ function VenueInput({ source, label }: { source: string; label?: string }) {
           {...field}
           value={field.value ?? ''}
           type="text"
-          placeholder="Начните вводить площадку или выберите метку с карты…"
+          placeholder="Введите название площадки или выберите точку на карте справа…"
           style={{
             width: '100%',
             boxSizing: 'border-box',
@@ -187,8 +202,7 @@ function VenueInput({ source, label }: { source: string; label?: string }) {
                 }}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  field.onChange(p.shortTitle || p.title);
-                  setValue('placeId', p.id, { shouldDirty: true });
+                  onSelectPlace(p);
                   setOpen(false);
                 }}
               >
@@ -225,7 +239,7 @@ function VenueInput({ source, label }: { source: string; label?: string }) {
           <button
             type="button"
             title="Отвязать от метки карты"
-            onClick={() => setValue('placeId', null, { shouldDirty: true })}
+            onClick={onUnlinkPlace}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -241,7 +255,8 @@ function VenueInput({ source, label }: { source: string; label?: string }) {
         </div>
       ) : (
         <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
-          Если выбрать площадку из списка, в карточке афиши появится кнопка «Показать на карте».
+          Нажмите на метку на карте справа или выберите площадку из списка, чтобы в афише появилась
+          кнопка «Показать на карте».
         </div>
       )}
     </div>
@@ -287,7 +302,9 @@ function ImageUploadInput({ source, label }: { source: string; label?: string })
 
   return (
     <div style={{ width: '100%', marginBottom: 16 }}>
-      <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+      <label
+        style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}
+      >
         {label}
       </label>
 
@@ -298,7 +315,7 @@ function ImageUploadInput({ source, label }: { source: string; label?: string })
           onChange={(e) => field.onChange(e.target.value)}
           placeholder="/images/... или https://..."
           style={{
-            flex: '1 1 260px',
+            flex: '1 1 220px',
             padding: '10px 12px',
             border: '1px solid #cbd5e1',
             borderRadius: 10,
@@ -384,8 +401,422 @@ function ImageUploadInput({ source, label }: { source: string; label?: string })
 }
 
 // ---------------------------------------------------------------------------
-// Form & Toolbar
+// Interactive Yandex Map inside Afisha Form
 // ---------------------------------------------------------------------------
+
+function AfishaLocationMap({
+  allPlaces,
+  customCoords,
+  onSelectPlace,
+  onPickCoords,
+}: {
+  allPlaces: PlaceChoice[];
+  customCoords: LatLon | null;
+  onSelectPlace: (place: PlaceChoice) => void;
+  onPickCoords: (coords: LatLon) => void;
+}) {
+  const placeIdValue = useWatch({ name: 'placeId' }) as string | null | undefined;
+  const venueValue = (useWatch({ name: 'venue' }) as string | undefined) ?? '';
+  const [mapInstance, setMapInstance] = useState<YMapsMapInstance | null>(null);
+
+  const mapRef = useCallback((m: unknown) => {
+    setMapInstance((m as YMapsMapInstance | null) ?? null);
+  }, []);
+
+  const linkedPlace = useMemo(
+    () => (placeIdValue ? allPlaces.find((p) => p.id === placeIdValue) ?? null : null),
+    [allPlaces, placeIdValue],
+  );
+
+  // Center map smoothly when a linked place or custom pin changes
+  useEffect(() => {
+    if (!mapInstance) return;
+    if (linkedPlace) {
+      mapInstance.setCenter(linkedPlace.coords, 16, { duration: 320 });
+    } else if (customCoords) {
+      mapInstance.setCenter(customCoords, 16, { duration: 320 });
+    }
+  }, [mapInstance, linkedPlace, customCoords]);
+
+  // Nearest registered place when the admin drops a custom point on the map
+  const nearestPlace = useMemo(() => {
+    if (!customCoords || linkedPlace || allPlaces.length === 0) return null;
+    let best: PlaceChoice | null = null;
+    let bestDist = Infinity;
+    for (const p of allPlaces) {
+      const d = haversineMeters(customCoords, p.coords);
+      if (d < bestDist) {
+        bestDist = d;
+        best = p;
+      }
+    }
+    if (!best || bestDist > 1200) return null;
+    return { place: best, meters: bestDist };
+  }, [customCoords, linkedPlace, allPlaces]);
+
+  const handleMapClick = useCallback(
+    (e: unknown) => {
+      const coords = (e as YMapsEvent).get('coords') as LatLon | undefined;
+      if (!coords) return;
+      onPickCoords(coords);
+    },
+    [onPickCoords],
+  );
+
+  return (
+    <Box
+      sx={{
+        position: { lg: 'sticky' },
+        top: 16,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 1.25,
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 8,
+        }}
+      >
+        <div>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0f172a' }}>
+            Карта места проведения
+          </Typography>
+          <Typography variant="caption" sx={{ color: '#64748b' }}>
+            Нажмите на метку города для привязки или кликните по карте для подстановки адреса
+          </Typography>
+        </div>
+        {(linkedPlace || customCoords) && (
+          <button
+            type="button"
+            onClick={() => {
+              const target = linkedPlace?.coords ?? customCoords ?? CHELYABINSK_CENTER;
+              mapInstance?.setCenter(target, 16, { duration: 300 });
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '5px 10px',
+              borderRadius: 999,
+              border: '1px solid #cbd5e1',
+              background: '#fff',
+              color: '#334155',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <Crosshair size={13} />
+            К точке
+          </button>
+        )}
+      </div>
+
+      {/* Quick venue chips */}
+      {allPlaces.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {allPlaces.slice(0, 6).map((p) => {
+            const active = placeIdValue === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onSelectPlace(p)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '4px 10px',
+                  borderRadius: 999,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  border: active ? '1px solid #4f46e5' : '1px solid #cbd5e1',
+                  background: active ? '#4f46e5' : '#f8fafc',
+                  color: active ? '#fff' : '#334155',
+                }}
+              >
+                <MapPin size={12} />
+                <span>{p.shortTitle || p.title}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Interactive Yandex Map */}
+      <div
+        style={{
+          height: 480,
+          minHeight: 420,
+          borderRadius: 14,
+          overflow: 'hidden',
+          border: '1px solid #cbd5e1',
+          position: 'relative',
+          background: '#f1f5f9',
+        }}
+      >
+        <YMaps query={YMAPS_QUERY}>
+          <Map
+            defaultState={{
+              center: linkedPlace?.coords ?? customCoords ?? CHELYABINSK_CENTER,
+              zoom: linkedPlace || customCoords ? 16 : 14,
+              behaviors: ['default'],
+            }}
+            modules={MAP_MODULES}
+            instanceRef={mapRef}
+            onClick={handleMapClick}
+            width="100%"
+            height="100%"
+            options={{ suppressMapOpenBlock: true }}
+          >
+            {allPlaces.map((p) => {
+              const selected = placeIdValue === p.id;
+              return (
+                <Placemark
+                  key={p.id}
+                  geometry={p.coords}
+                  properties={{
+                    iconCaption: p.shortTitle || p.title,
+                    hintContent: `${p.title} (${p.address})`,
+                  }}
+                  options={{
+                    preset: selected
+                      ? 'islands#redDotIconWithCaption'
+                      : 'islands#blueCircleDotIconWithCaption',
+                  }}
+                  onClick={() => onSelectPlace(p)}
+                />
+              );
+            })}
+
+            {customCoords && !linkedPlace && (
+              <Placemark
+                geometry={customCoords}
+                properties={{
+                  iconCaption: venueValue || 'Точка события',
+                  hintContent: 'Перетащите метку для уточнения адреса',
+                }}
+                options={{
+                  draggable: true,
+                  preset: 'islands#violetDotIconWithCaption',
+                }}
+                onDragEnd={(e: unknown) => {
+                  const target = (e as YMapsEvent).get('target') as {
+                    geometry?: { getCoordinates?: () => LatLon };
+                  };
+                  const coords = target?.geometry?.getCoordinates?.();
+                  if (coords) onPickCoords(coords);
+                }}
+              />
+            )}
+
+            <ZoomControl options={{ size: 'small', position: { right: 14, bottom: 64 } }} />
+          </Map>
+        </YMaps>
+
+        {/* Floating status pill */}
+        <div
+          style={{
+            position: 'absolute',
+            bottom: 12,
+            left: 12,
+            right: 12,
+            zIndex: 10,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 8,
+            padding: '8px 12px',
+            borderRadius: 12,
+            background: 'rgba(255,255,255,0.96)',
+            border: '1px solid #cbd5e1',
+            boxShadow: '0 6px 20px rgba(15,23,42,0.1)',
+            fontSize: 12,
+          }}
+        >
+          {linkedPlace ? (
+            <span style={{ color: '#15803d', fontWeight: 600 }}>
+              Выбрана метка: {linkedPlace.shortTitle || linkedPlace.title} · {linkedPlace.address}
+            </span>
+          ) : customCoords ? (
+            <>
+              <span style={{ color: '#334155', fontFamily: 'monospace' }}>
+                Точка: {customCoords[0].toFixed(5)}, {customCoords[1].toFixed(5)}
+              </span>
+              {nearestPlace && (
+                <button
+                  type="button"
+                  onClick={() => onSelectPlace(nearestPlace.place)}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    border: '1px solid #4f46e5',
+                    background: '#eef2ff',
+                    color: '#4f46e5',
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Привязать к «{nearestPlace.place.shortTitle || nearestPlace.place.title}» (
+                  {formatDistanceRu(nearestPlace.meters)})
+                </button>
+              )}
+            </>
+          ) : (
+            <span style={{ color: '#64748b' }}>
+              Кликните по синей метке площадки или в любую точку карты Челябинска
+            </span>
+          )}
+        </div>
+      </div>
+    </Box>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Form Body & Toolbar
+// ---------------------------------------------------------------------------
+
+function AfishaFormFields() {
+  const { setValue } = useFormContext();
+  const [allPlaces, setAllPlaces] = useState<PlaceChoice[]>([]);
+  const [customCoords, setCustomCoords] = useState<LatLon | null>(null);
+  const geocodeSeqRef = useRef(0);
+
+  useEffect(() => {
+    void api.places.getAll(null, null).then((res) => {
+      if (res.ok) {
+        setAllPlaces(
+          res.data.map((p) => ({
+            id: p.id,
+            title: p.title,
+            shortTitle: p.shortTitle,
+            address: p.address,
+            coords: p.coords,
+          })),
+        );
+      }
+    });
+  }, []);
+
+  const handleSelectPlace = useCallback(
+    (place: PlaceChoice) => {
+      setCustomCoords(null);
+      setValue('venue', place.shortTitle || place.title, { shouldDirty: true, shouldValidate: true });
+      setValue('placeId', place.id, { shouldDirty: true });
+    },
+    [setValue],
+  );
+
+  const handleUnlinkPlace = useCallback(() => {
+    setValue('placeId', null, { shouldDirty: true });
+  }, [setValue]);
+
+  const handlePickCoords = useCallback(
+    (coords: LatLon) => {
+      setCustomCoords(coords);
+      setValue('placeId', null, { shouldDirty: true });
+      const seq = ++geocodeSeqRef.current;
+      void reverseGeocodeLabel(coords[0], coords[1]).then((label) => {
+        if (seq !== geocodeSeqRef.current) return;
+        if (label) {
+          setValue('venue', label, { shouldDirty: true });
+        }
+      });
+    },
+    [setValue],
+  );
+
+  return (
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: '1fr', lg: 'minmax(380px, 500px) 1fr' },
+        gap: 3,
+        width: '100%',
+        alignItems: 'start',
+      }}
+    >
+      {/* Left: event fields */}
+      <Box sx={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
+        <TextInput source="title" label="Название события" validate={required()} fullWidth />
+        <TextInput
+          source="description"
+          label="Описание события"
+          multiline
+          fullWidth
+          minRows={3}
+          helperText="Краткий анонс, программа, возрастное ограничение"
+        />
+        <VenueInput
+          source="venue"
+          label="Площадка / место проведения"
+          allPlaces={allPlaces}
+          onSelectPlace={handleSelectPlace}
+          onUnlinkPlace={handleUnlinkPlace}
+        />
+        <TextInput source="placeId" label="placeId" sx={{ display: 'none' }} />
+
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ width: '100%' }}>
+          <SelectInput
+            source="category"
+            label="Категория"
+            choices={AFISHA_CATEGORIES}
+            validate={required()}
+            sx={{ flex: 1 }}
+          />
+          <TextInput
+            source="price"
+            label="Стоимость билета"
+            placeholder="Бесплатно / от 500 ₽"
+            sx={{ flex: 1 }}
+          />
+        </Stack>
+
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ width: '100%' }}>
+          <DateInput
+            source="startsDate"
+            label="Дата проведения"
+            validate={required()}
+            sx={{ flex: 1 }}
+          />
+          <TextInput
+            source="startsTime"
+            label="Время начала (ЧЧ:ММ)"
+            placeholder="19:00"
+            validate={validateTime}
+            sx={{ flex: 1 }}
+          />
+          <SelectInput
+            source="status"
+            label="Статус публикации"
+            choices={STATUS_CHOICES}
+            validate={required()}
+            sx={{ flex: 1 }}
+          />
+        </Stack>
+
+        <ImageUploadInput source="image" label="Обложка объявления (загрузка файла или URL)" />
+      </Box>
+
+      {/* Right: interactive Yandex Map */}
+      <AfishaLocationMap
+        allPlaces={allPlaces}
+        customCoords={customCoords}
+        onSelectPlace={handleSelectPlace}
+        onPickCoords={handlePickCoords}
+      />
+    </Box>
+  );
+}
 
 const AfishaToolbar = ({ isEdit }: { isEdit: boolean }) => (
   <Toolbar sx={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -409,55 +840,9 @@ const AfishaForm = ({ isEdit = false }: { isEdit?: boolean }) => (
             price: 'Бесплатно',
           }
     }
-    sx={{ maxWidth: 760 }}
+    sx={{ width: '100%', maxWidth: '100%' }}
   >
-    <TextInput source="title" label="Название события" validate={required()} fullWidth />
-    <TextInput
-      source="description"
-      label="Описание события"
-      multiline
-      fullWidth
-      minRows={3}
-      helperText="Краткий анонс, программа, возрастное ограничение"
-    />
-    <VenueInput source="venue" label="Площадка / место проведения" />
-    <TextInput source="placeId" label="placeId" sx={{ display: 'none' }} />
-
-    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ width: '100%' }}>
-      <SelectInput
-        source="category"
-        label="Категория"
-        choices={AFISHA_CATEGORIES}
-        validate={required()}
-        sx={{ flex: 1 }}
-      />
-      <TextInput
-        source="price"
-        label="Стоимость билета"
-        placeholder="Бесплатно / от 500 ₽"
-        sx={{ flex: 1 }}
-      />
-    </Stack>
-
-    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ width: '100%' }}>
-      <DateInput source="startsDate" label="Дата проведения" validate={required()} sx={{ flex: 1 }} />
-      <TextInput
-        source="startsTime"
-        label="Время начала (ЧЧ:ММ)"
-        placeholder="19:00"
-        validate={validateTime}
-        sx={{ flex: 1 }}
-      />
-      <SelectInput
-        source="status"
-        label="Статус публикации"
-        choices={STATUS_CHOICES}
-        validate={required()}
-        sx={{ flex: 1 }}
-      />
-    </Stack>
-
-    <ImageUploadInput source="image" label="Обложка объявления (загрузка файла или URL)" />
+    <AfishaFormFields />
   </SimpleForm>
 );
 
@@ -493,10 +878,19 @@ const afishaFilters = [
 
 export const AfishaList = () => (
   <List
+    title="Афиша"
     filters={afishaFilters}
     sort={{ field: 'date', order: 'ASC' }}
     perPage={25}
     exporter={false}
+    empty={
+      <AdminEmpty
+        title="Объявлений в афише пока нет"
+        description="Создайте первое событие — его можно привязать к точке на карте Челябинска прямо в форме."
+        canCreate
+        createLabel="Создать объявление"
+      />
+    }
   >
     <Datagrid rowClick="edit" bulkActionButtons={false}>
       <FunctionField

@@ -166,7 +166,11 @@ export async function buildApp(env: Env) {
       `<meta name="admin-path" content="${adminPath.path}">`,
       `<meta name="admin-api" content="${adminPath.apiPrefix}">`,
     ].join('\n  ');
-    const adminIndexHtml = publicIndexHtml.replace('</head>', `  ${adminMetaTags}\n  </head>`);
+    // Fix relative asset links for nested /admin/<token>/* routes and drop the landing hero preload
+    const adminIndexHtml = publicIndexHtml
+      .replace(/\s*<link[^>]*hero-present\.jpg[^>]*\/?>/gi, '')
+      .replace(/href="\.\/favicon\.png"/g, 'href="/favicon.png"')
+      .replace('</head>', `  ${adminMetaTags}\n  </head>`);
 
     await app.register(fastifyStatic, {
       root: clientDist,

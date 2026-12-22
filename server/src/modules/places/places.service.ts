@@ -157,7 +157,11 @@ export function makePlacesService(prisma: PrismaClient) {
       return result.count > 0;
     },
 
-    async moderatorUpdate(id: number, userId: number, data: PlacePayload) {
+    async moderatorUpdate(
+      id: number,
+      userId: number,
+      data: PlacePayload & { status?: PlaceStatus; rejectReason?: string | null },
+    ) {
       const result = await prisma.userPlace.updateMany({
         where: { id, userId },
         data: {
@@ -171,6 +175,15 @@ export function makePlacesService(prisma: PrismaClient) {
           descriptionHistory: data.descriptionHistory,
           imageToday: data.imageToday ?? undefined,
           imageHistory: data.imageHistory ?? undefined,
+          ...(data.status !== undefined
+            ? {
+                status: data.status,
+                moderatedAt: new Date(),
+                rejectReason: data.status === 'rejected' ? (data.rejectReason ?? null) : null,
+              }
+            : data.rejectReason !== undefined
+              ? { rejectReason: data.rejectReason }
+              : {}),
           updatedAt: new Date(),
         },
       });
@@ -232,13 +245,12 @@ export function makePlacesService(prisma: PrismaClient) {
       if (filters.search) {
         const words = filters.search.toLowerCase().split(/\s+/).filter(Boolean);
         for (const word of words) {
-          const like = `%${word}%`;
           andConditions.push({
             OR: [
-              { title: { contains: like } },
-              { address: { contains: like } },
-              { user: { name: { contains: like } } },
-              { user: { email: { contains: like } } },
+              { title: { contains: word } },
+              { address: { contains: word } },
+              { user: { name: { contains: word } } },
+              { user: { email: { contains: word } } },
             ],
           });
         }

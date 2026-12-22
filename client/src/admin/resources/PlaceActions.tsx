@@ -1,22 +1,28 @@
 import { useState } from 'react';
 import {
   TopToolbar,
-  useListContext,
   useNotify,
   useRedirect,
   useRecordContext,
   useRefresh,
+  useResourceContext,
 } from 'react-admin';
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField as MuiTextField } from '@mui/material';
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  TextField as MuiTextField,
+} from '@mui/material';
 import { adminHttpClient } from '../dataProvider';
 import { getAdminApiBase } from '../../lib/adminConfig';
 
-// Approve / reject a pending place. Works both inside a list row
-// (uses useListContext to refresh the table) and on a show page.
+// Approve / reject a pending place. Works both inside a list row and on a show page.
 
 export const ModerationButtons = ({ redirectToList = false }: { redirectToList?: boolean }) => {
   const record = useRecordContext();
-  const list = useListContext();
   const notify = useNotify();
   const refresh = useRefresh();
   const redirect = useRedirect();
@@ -30,9 +36,6 @@ export const ModerationButtons = ({ redirectToList = false }: { redirectToList?:
     notify(message, { type: 'success' });
     if (redirectToList) {
       redirect('list', 'moderator/queue');
-    } else if (list) {
-      list.onUnselectItems?.();
-      list.refetch();
     } else {
       refresh();
     }
@@ -42,7 +45,9 @@ export const ModerationButtons = ({ redirectToList = false }: { redirectToList?:
     e?.stopPropagation();
     setBusy(true);
     try {
-      await adminHttpClient(`${getAdminApiBase()}/moderator/queue/${record.id}/approve`, { method: 'POST' });
+      await adminHttpClient(`${getAdminApiBase()}/moderator/queue/${record.id}/approve`, {
+        method: 'POST',
+      });
       done('Метка одобрена и опубликована на карте');
     } catch (err) {
       notify((err as Error).message || 'Ошибка', { type: 'error' });
@@ -71,22 +76,30 @@ export const ModerationButtons = ({ redirectToList = false }: { redirectToList?:
 
   return (
     <>
-      <Button size="small" color="success" variant="contained" disabled={busy} onClick={approve} sx={{ mr: 1 }}>
-        Одобрить
-      </Button>
-      <Button
-        size="small"
-        color="error"
-        variant="outlined"
-        disabled={busy}
-        onClick={(e) => {
-          e.stopPropagation();
-          setRejectOpen(true);
-        }}
+      <Stack direction="row" spacing={1} alignItems="center">
+        <Button size="small" color="success" variant="contained" disabled={busy} onClick={approve}>
+          Одобрить
+        </Button>
+        <Button
+          size="small"
+          color="error"
+          variant="outlined"
+          disabled={busy}
+          onClick={(e) => {
+            e.stopPropagation();
+            setRejectOpen(true);
+          }}
+        >
+          Отклонить
+        </Button>
+      </Stack>
+      <Dialog
+        open={rejectOpen}
+        onClose={() => setRejectOpen(false)}
+        onClick={(e) => e.stopPropagation()}
+        fullWidth
+        maxWidth="sm"
       >
-        Отклонить
-      </Button>
-      <Dialog open={rejectOpen} onClose={() => setRejectOpen(false)} onClick={(e) => e.stopPropagation()} fullWidth maxWidth="sm">
         <DialogTitle>Причина отклонения</DialogTitle>
         <DialogContent>
           <MuiTextField
@@ -114,16 +127,21 @@ export const ModerationButtons = ({ redirectToList = false }: { redirectToList?:
 // Toolbar shown above a place card (queue item or any place on show page)
 export const PlaceShowActions = () => {
   const record = useRecordContext();
-  const list = useListContext();
+  const resource = useResourceContext();
   const redirect = useRedirect();
 
   if (!record) return null;
   const pending = record.status === 'pending';
 
   return (
-    <TopToolbar>
-      {pending && <ModerationButtons />}
-      <Button onClick={() => redirect('list', list?.resource || 'moderator/queue')} sx={{ ml: 'auto' }}>
+    <TopToolbar sx={{ width: '100%', alignItems: 'center', gap: 1 }}>
+      {pending && <ModerationButtons redirectToList />}
+      <Button
+        variant="outlined"
+        size="small"
+        onClick={() => redirect('list', resource || 'moderator/queue')}
+        sx={{ ml: 'auto' }}
+      >
         К списку
       </Button>
     </TopToolbar>

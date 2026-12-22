@@ -3,7 +3,7 @@ import type { AuthGuards } from '../../security/auth.js';
 import type { RoleGuards } from '../../security/roles.js';
 import { systemPlaces } from './staticData.js';
 import { makePlacesService, formatUserPlace, type PlacesService } from './places.service.js';
-import { createPlaceSchema, updatePlaceSchema, listPlacesSchema } from './places.schemas.js';
+import { createPlaceSchema, updatePlaceSchema, moderatorUpdatePlaceSchema, listPlacesSchema } from './places.schemas.js';
 import type { PrismaClient } from '@prisma/client';
 
 function parseDbId(id: string): number {
@@ -186,10 +186,10 @@ export async function placesModeratorRoutes(
     return formatUserPlace(place);
   });
 
-  // PUT /api/moderator/places/:id — moderator can edit any place (status unchanged)
+  // PUT /api/moderator/places/:id — moderator can edit any place (including status & reject reason)
   app.put<IdParams>('/moderator/places/:id', { preHandler: requireModerator }, async (req, reply) => {
     const dbId = parseDbId(req.params.id);
-    const parsed = updatePlaceSchema.safeParse(req.body);
+    const parsed = moderatorUpdatePlaceSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Некорректные данные' });
     }

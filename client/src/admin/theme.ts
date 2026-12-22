@@ -2,7 +2,7 @@ import { defaultTheme, type RaThemeOptions } from 'react-admin';
 import { createTheme } from '@mui/material/styles';
 
 // Единая тема админки: мягкий индиго-акцент, скруглённые карточки,
-// аккуратные таблицы и перенос длинного текста.
+// читаемые адаптивные таблицы без горизонтального переполнения.
 const font = '"Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
 const themeOptions: RaThemeOptions = {
@@ -26,7 +26,9 @@ const themeOptions: RaThemeOptions = {
     MuiPaper: {
       styleOverrides: {
         root: { backgroundImage: 'none' },
-        elevation1: { boxShadow: '0 1px 3px rgba(16,24,40,.06), 0 4px 16px rgba(16,24,40,.05)' },
+        elevation1: {
+          boxShadow: '0 1px 3px rgba(16,24,40,.06), 0 4px 16px rgba(16,24,40,.05)',
+        },
       },
     },
     MuiAppBar: {
@@ -43,18 +45,17 @@ const themeOptions: RaThemeOptions = {
     MuiTableCell: {
       styleOverrides: {
         root: {
-          // длинные названия/адреса переносятся, а не ломают таблицу
           overflowWrap: 'anywhere',
           verticalAlign: 'middle',
-          maxWidth: 420,
-          fontSize: '1.05rem',
-          padding: '18px 20px',
+          maxWidth: 360,
+          fontSize: '0.92rem',
+          padding: '13px 16px',
         },
         head: {
           fontWeight: 700,
-          fontSize: '1rem',
+          fontSize: '0.84rem',
           color: '#475467',
-          backgroundColor: '#f9fafb',
+          backgroundColor: '#f8fafc',
           whiteSpace: 'nowrap',
         },
       },
@@ -70,8 +71,14 @@ const themeOptions: RaThemeOptions = {
       styleOverrides: {
         root: {
           borderRadius: 10,
-          margin: '2px 8px',
-          '&.RaMenuItemLink-active': { backgroundColor: '#eef2ff', color: '#4f46e5', fontWeight: 600 },
+          margin: '3px 8px',
+          paddingTop: 9,
+          paddingBottom: 9,
+          '&.RaMenuItemLink-active': {
+            backgroundColor: '#eef2ff',
+            color: '#4f46e5',
+            fontWeight: 600,
+          },
         },
       },
     },
