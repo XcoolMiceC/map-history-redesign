@@ -129,9 +129,12 @@ const russianMessages = {
 
 const i18nProvider = polyglotI18nProvider(() => russianMessages as never, 'ru');
 
-export function AdminApp() {
+export function AdminApp({ basename = '/admin' }: { basename?: string }) {
   return (
     <Admin
+      basename={basename}
+      requireAuth
+      disableTelemetry
       dataProvider={dataProvider}
       authProvider={authProvider}
       i18nProvider={i18nProvider}

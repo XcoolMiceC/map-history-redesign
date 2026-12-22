@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { AuthGuards } from '../../security/auth.js';
 import type { RoleGuards } from '../../security/roles.js';
-import { systemPlaces, routes } from './staticData.js';
+import { systemPlaces } from './staticData.js';
 import { makePlacesService, formatUserPlace, type PlacesService } from './places.service.js';
 import { createPlaceSchema, updatePlaceSchema, listPlacesSchema } from './places.schemas.js';
 import type { PrismaClient } from '@prisma/client';
@@ -214,12 +214,4 @@ export async function placesRoutes(app: FastifyInstance, opts: { prisma: PrismaC
     }
   });
 
-  // --- routes ---
-
-  app.get('/routes', async () => routes);
-  app.get<{ Params: { id: string } }>('/routes/:id', async (req, reply) => {
-    const route = routes.find((r) => r.id === req.params.id);
-    if (!route) return reply.status(404).send({ error: 'Route not found' });
-    return route;
-  });
 }

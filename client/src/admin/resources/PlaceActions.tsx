@@ -6,9 +6,9 @@ import {
   useRedirect,
   useRecordContext,
   useRefresh,
-  fetchUtils,
 } from 'react-admin';
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField as MuiTextField } from '@mui/material';
+import { adminHttpClient } from '../dataProvider';
 
 // Approve / reject a pending place. Works both inside a list row
 // (uses useListContext to refresh the table) and on a show page.
@@ -43,7 +43,7 @@ export const ModerationButtons = ({ redirectToList = false }: { redirectToList?:
     e?.stopPropagation();
     setBusy(true);
     try {
-      await fetchUtils.fetchJson(`${API}/${record.id}/approve`, { method: 'POST' });
+      await adminHttpClient(`${API}/${record.id}/approve`, { method: 'POST' });
       done('Метка одобрена и опубликована на карте');
     } catch (err) {
       notify((err as Error).message || 'Ошибка', { type: 'error' });
@@ -56,7 +56,7 @@ export const ModerationButtons = ({ redirectToList = false }: { redirectToList?:
     if (!reason.trim()) return;
     setBusy(true);
     try {
-      await fetchUtils.fetchJson(`${API}/${record.id}/reject`, {
+      await adminHttpClient(`${API}/${record.id}/reject`, {
         method: 'POST',
         body: JSON.stringify({ reason: reason.trim() }),
       });

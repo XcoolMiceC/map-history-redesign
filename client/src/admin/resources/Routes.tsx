@@ -1,27 +1,77 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Button,
   Create,
   Datagrid,
   Edit,
   FunctionField,
   List,
-  required,
+  Loading,
   SelectInput,
-  SimpleForm,
   TextField,
   TextInput,
   useNotify,
   useRecordContext,
   useRedirect,
 } from 'react-admin';
-import { Map, Placemark, Polyline, YMaps } from '@pbe/react-yandex-maps';
-import ymaps from 'yandex-maps';
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import { Chip } from '@mui/material';
+import { Map, Placemark, Polyline, YMaps, ZoomControl } from '@pbe/react-yandex-maps';
+import {
+  ArrowDown,
+  ArrowUp,
+  Car,
+  Crosshair,
+  Footprints,
+  Maximize2,
+  Route as RouteIcon,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { api, type CulturalRouteDto } from '../../api';
+import {
+  buildNativeRoute,
+  computeBounds,
+  formatDistanceRu,
+  formatDurationRu,
+  optimizeRouteStops,
+  reverseGeocodeLabel,
+  slugifyRu,
+  type LatLon,
+  type NativeRouteResult,
+  type RoutingMode,
+  type YMapsApi,
+  type YMapsEvent,
+  type YMapsMapInstance,
+} from '../../lib/routing';
 
-const YMAPS_QUERY = { apikey: import.meta.env.VITE_YANDEX_API_KEY || '', lang: 'ru_RU' as const };
-const INITIAL_CENTER: [number, number] = [55.1644, 61.4065];
+const YMAPS_QUERY = {
+  apikey: import.meta.env.VITE_YANDEX_API_KEY || '',
+  lang: 'ru_RU' as const,
+};
+const MAP_MODULES = ['multiRouter.MultiRoute', 'control.ZoomControl'];
+const INITIAL_CENTER: LatLon = [55.1644, 61.4065];
+
+const AUDIENCE_PRESETS = [
+  'Семья с детьми',
+  'Для двоих',
+  'Для старшего поколения',
+  'Для себя',
+];
+
+const STATUS_CHOICES = [
+  { id: 'published', name: 'Опубликовано' },
+  { id: 'draft', name: 'Черновик' },
+];
+
+const statusNames: Record<string, string> = {
+  draft: 'Черновик',
+  published: 'Опубликовано',
+};
+
+const SOURCE_LABELS: Record<NativeRouteResult['source'], string> = {
+  yandex: 'Яндекс.Маршрутизатор',
+  osrm: 'Нативный уличный маршрут',
+  direct: 'Прямая линия (офлайн)',
+};
 
 // ---------- stop draft ----------
 
@@ -31,7 +81,7 @@ interface StopDraft {
   desc: string;
   placeId: string | null;
   placeLabel: string;
-  coords: [number, number] | null;
+  coords: LatLon | null;
 }
 
 interface PlaceOption {
@@ -39,7 +89,7 @@ interface PlaceOption {
   title: string;
   shortTitle: string;
   address: string;
-  coords: [number, number];
+  coords: LatLon;
 }
 
 function makeStop(partial?: Partial<StopDraft>): StopDraft {
@@ -54,19 +104,15 @@ function makeStop(partial?: Partial<StopDraft>): StopDraft {
   };
 }
 
-const statusNames: Record<string, string> = {
-  draft: 'Черновик',
-  published: 'Опубликовано',
-};
-
 // ---------- editor ----------
 
 function RouteEditor({ record }: { record?: CulturalRouteDto }) {
   const notify = useNotify();
   const redirect = useRedirect();
-  const isEdit = !!record?.dbId;
+  const isEdit = Boolean(record?.dbId);
 
   const [slug, setSlug] = useState(record?.slug ?? '');
+  const [slugTouched, setSlugTouched] = useState(isEdit);
   const [title, setTitle] = useState(record?.title ?? '');
   const [audience, setAudience] = useState(record?.audience ?? '');
   const [description, setDescription] = useState(record?.description ?? '');
@@ -85,25 +131,52 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
             coords: s.coords ?? null,
           }),
         )
-      : [makeStop()],
+      : [],
   );
 
   const [placeQuery, setPlaceQuery] = useState('');
+  const [placeMenuOpen, setPlaceMenuOpen] = useState(false);
   const [allPlaces, setAllPlaces] = useState<PlaceOption[]>([]);
-  const [mapInstance, setMapInstance] = useState<ymaps.Map | null>(null);
-  const [routedCoords, setRoutedCoords] = useState<[number, number][] | null>(null);
+  const [mapInstance, setMapInstance] = useState<YMapsMapInstance | null>(null);
+  const [ymapsApi, setYmapsApi] = useState<YMapsApi | null>(null);
+  const [routingMode, setRoutingMode] = useState<RoutingMode>('pedestrian');
+  const [routeResult, setRouteResult] = useState<NativeRouteResult | null>(null);
   const [routing, setRouting] = useState(false);
-  const [routeError, setRouteError] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const multiRouteRef = useRef<ymaps.multiRouter.MultiRoute | null>(null);
+  const mapRef = useCallback((m: unknown) => {
+    setMapInstance((m as YMapsMapInstance | null) ?? null);
+  }, []);
+
+  const handleYmapsLoad = useCallback((ymapsObj: unknown) => {
+    setYmapsApi((ymapsObj as YMapsApi) ?? null);
+  }, []);
 
   useEffect(() => {
     void api.places.getAll(null, null).then((res) => {
-      if (res.ok) setAllPlaces(res.data as unknown as PlaceOption[]);
+      if (res.ok) {
+        setAllPlaces(res.data as unknown as PlaceOption[]);
+      }
     });
   }, []);
+
+  // Resolve human labels for placeIds once places are loaded
+  useEffect(() => {
+    if (allPlaces.length === 0) return;
+    setStops((prev) =>
+      prev.map((s) => {
+        if (!s.placeId) return s;
+        const found = allPlaces.find((p) => p.id === s.placeId);
+        if (!found) return s;
+        const nextLabel = found.shortTitle || found.title;
+        const nextCoords = s.coords ?? found.coords;
+        if (s.placeLabel === nextLabel && s.coords) return s;
+        return { ...s, placeLabel: nextLabel, coords: nextCoords };
+      }),
+    );
+  }, [allPlaces]);
 
   const filteredPlaces = useMemo(() => {
     const q = placeQuery.trim().toLowerCase();
@@ -115,21 +188,27 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
             p.address.toLowerCase().includes(q),
         )
       : allPlaces;
-    return list.slice(0, 30);
+    return list.slice(0, 12);
   }, [allPlaces, placeQuery]);
 
-  const addStopFromPlace = useCallback((place: PlaceOption) => {
-    setStops((prev) => [
-      ...prev,
-      makeStop({
-        title: place.shortTitle || place.title,
-        placeId: place.id,
-        placeLabel: place.title,
-        coords: place.coords,
-      }),
-    ]);
-    setPlaceQuery('');
-  }, []);
+  const addStopFromPlace = useCallback(
+    (place: PlaceOption) => {
+      setStops((prev) => [
+        ...prev,
+        makeStop({
+          title: place.shortTitle || place.title,
+          desc: place.address,
+          placeId: place.id,
+          placeLabel: place.shortTitle || place.title,
+          coords: place.coords,
+        }),
+      ]);
+      setPlaceQuery('');
+      setPlaceMenuOpen(false);
+      mapInstance?.setCenter(place.coords, Math.max(mapInstance.getZoom(), 15), { duration: 300 });
+    },
+    [mapInstance],
+  );
 
   const updateStop = useCallback((key: string, patch: Partial<StopDraft>) => {
     setStops((prev) => prev.map((s) => (s.key === key ? { ...s, ...patch } : s)));
@@ -151,88 +230,127 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
   }, []);
 
   const stopsWithCoords = useMemo(() => stops.filter((s) => s.coords !== null), [stops]);
-  const stopsKey = stopsWithCoords.map((s) => s.coords!.join(',')).join('|');
+  const stopsKey = useMemo(
+    () => stopsWithCoords.map((s) => `${s.coords![0].toFixed(5)},${s.coords![1].toFixed(5)}`).join('|'),
+    [stopsWithCoords],
+  );
 
-  const buildRoute = useCallback(() => {
-    if (!mapInstance) return;
-    if (multiRouteRef.current) {
-      try { mapInstance.geoObjects.remove(multiRouteRef.current); } catch { /* */ }
-      multiRouteRef.current = null;
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Build native street-following route whenever stop coords or mode change
+  useEffect(() => {
+    abortRef.current?.abort();
+    if (stopsWithCoords.length < 2) {
+      setRouteResult(null);
+      setRouting(false);
+      return;
     }
-    setRoutedCoords(null);
-    setRouteError('');
-    if (stopsWithCoords.length < 2) { setRouting(false); return; }
 
+    const controller = new AbortController();
+    abortRef.current = controller;
     setRouting(true);
-    try {
-      const referencePoints = stopsWithCoords.map((s) => s.coords as number[]);
-      const multiRoute = new ymaps.multiRouter.MultiRoute(
-        { referencePoints, params: { routingMode: 'auto' } },
-        {
-          boundsAutoApply: true,
-          wayPointVisible: false,
-          routeActiveStrokeColor: '#1c1a17',
-          routeActiveStrokeWidth: 4,
-          routeActiveStrokeStyle: 'solid',
-          routeActiveStrokeOpacity: 0.9,
-        },
-      );
 
-      multiRoute.events.add('update', () => {
-        const activeRoute = multiRoute.getActiveRoute();
-        if (!activeRoute) return;
-        const paths = activeRoute.getPaths();
-        const coords: [number, number][] = [];
-        paths.each((pathObj) => {
-          const geom = pathObj.geometry as unknown as { getCoordinates?: () => number[][] } | null;
-          if (geom?.getCoordinates) {
-            const c = geom.getCoordinates();
-            coords.push(...(c as [number, number][]));
+    const timer = window.setTimeout(() => {
+      void buildNativeRoute({
+        points: stopsWithCoords.map((s) => s.coords!),
+        mode: routingMode,
+        ymapsApi,
+        signal: controller.signal,
+      })
+        .then((res) => {
+          if (!controller.signal.aborted) {
+            setRouteResult(res);
+          }
+        })
+        .catch(() => {
+          // Ignore AbortError
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setRouting(false);
           }
         });
-        if (coords.length >= 2) setRoutedCoords(coords);
-      });
+    }, 280);
 
-      multiRoute.events.add('error', () => {
-        setRouteError('Не удалось построить маршрут — проверьте координаты и API-ключ.');
-        setRouting(false);
-      });
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stopsKey, routingMode, ymapsApi]);
 
-      mapInstance.geoObjects.add(multiRoute);
-      multiRouteRef.current = multiRoute;
-    } catch (e) {
-      setRouteError(`Ошибка построения маршрута: ${(e as Error).message}`);
-    } finally {
-      setRouting(false);
+  const handleFitBounds = useCallback(() => {
+    if (!mapInstance) return;
+    const pts =
+      routeResult && routeResult.coordinates.length >= 2
+        ? routeResult.coordinates
+        : stopsWithCoords.map((s) => s.coords!);
+    const bounds = computeBounds(pts);
+    if (bounds) {
+      mapInstance.setBounds(bounds, { checkZoomRange: true, zoomMargin: 48, duration: 320 });
+    }
+  }, [mapInstance, routeResult, stopsWithCoords]);
+
+  // Fit bounds once when opening an existing route on the map
+  const didInitialFitRef = useRef(false);
+  useEffect(() => {
+    if (!mapInstance || didInitialFitRef.current || stopsWithCoords.length < 2) return;
+    didInitialFitRef.current = true;
+    const bounds = computeBounds(stopsWithCoords.map((s) => s.coords!));
+    if (bounds) {
+      mapInstance.setBounds(bounds, { checkZoomRange: true, zoomMargin: 56 });
     }
   }, [mapInstance, stopsWithCoords]);
 
-  useEffect(() => {
-    const t = setTimeout(() => buildRoute(), 500);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stopsKey, buildRoute]);
+  const handleOptimize = useCallback(() => {
+    if (stopsWithCoords.length < 3) {
+      notify('Для оптимизации нужно минимум 3 остановки с координатами', { type: 'info' });
+      return;
+    }
+    const optimized = optimizeRouteStops(stops);
+    if (optimized.savedMeters > 0) {
+      setStops(optimized.stops);
+      notify(`Порядок оптимизирован — маршрут короче на ${formatDistanceRu(optimized.savedMeters)}`, {
+        type: 'success',
+      });
+    } else {
+      notify('Текущий порядок остановок уже оптимален', { type: 'info' });
+    }
+  }, [stops, stopsWithCoords.length, notify]);
 
-  useEffect(() => {
-    return () => {
-      if (multiRouteRef.current && mapInstance) {
-        try { mapInstance.geoObjects.remove(multiRouteRef.current); } catch { /* */ }
-      }
-    };
-  }, [mapInstance]);
-
-  const handleMapClick = useCallback((e: ymaps.IEvent) => {
-    const coords = (e as ymaps.MapEvent).get('coords') as [number, number];
-    setStops((prev) => [...prev, makeStop({ coords })]);
+  const handleMapClick = useCallback((e: YMapsEvent) => {
+    const coords = e.get('coords') as LatLon | undefined;
+    if (!coords) return;
+    const draft = makeStop({ coords, title: '' });
+    setStops((prev) => [...prev, { ...draft, title: `Остановка #${prev.length + 1}` }]);
+    // Fill readable street/object name asynchronously without blocking editing
+    void reverseGeocodeLabel(coords[0], coords[1]).then((label) => {
+      if (!label) return;
+      setStops((prev) =>
+        prev.map((s) =>
+          s.key === draft.key && /^Остановка #\d+$/.test(s.title)
+            ? { ...s, title: label }
+            : s,
+        ),
+      );
+    });
   }, []);
+
+  const handleTitleChange = (val: string) => {
+    setTitle(val);
+    if (!slugTouched && !isEdit) {
+      setSlug(slugifyRu(val));
+    }
+  };
 
   const handleSave = useCallback(async () => {
     setError('');
     if (!title.trim()) return setError('Укажите название маршрута');
     if (!slug.trim()) return setError('Укажите slug (латиница, цифры, дефисы)');
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug.trim()))
-      return setError('Slug: только латиница, цифры и дефисы');
-    if (stops.length === 0) return setError('Добавьте хотя бы одну остановку');
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug.trim())) {
+      return setError('Slug: только латиница, цифры и дефисы (например: historic-center)');
+    }
+    if (stops.length === 0) return setError('Добавьте хотя бы одну остановку (кликом по карте или из списка мест)');
     for (const s of stops) {
       if (!s.title.trim()) return setError('У всех остановок должно быть название');
       if (!s.coords) return setError(`У остановки «${s.title || 'без названия'}» нет координат`);
@@ -257,88 +375,159 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
     };
 
     try {
-      if (isEdit && record?.dbId) {
-        await api.culturalRoutes.update(record.dbId, payload);
-        notify('Маршрут обновлён', { type: 'success' });
-      } else {
-        await api.culturalRoutes.create(payload);
-        notify('Маршрут создан', { type: 'success' });
+      const res =
+        isEdit && record?.dbId
+          ? await api.culturalRoutes.update(record.dbId, payload)
+          : await api.culturalRoutes.create(payload);
+
+      if (!res.ok) {
+        const msg = res.data?.error || `Ошибка сохранения (код ${res.status})`;
+        setError(msg);
+        notify(msg, { type: 'error' });
+        return;
       }
-      redirect('list');
+
+      notify(isEdit ? 'Маршрут обновлён' : 'Маршрут создан', { type: 'success' });
+      redirect('list', 'admin/routes');
     } catch (e) {
-      setError((e as Error).message || 'Ошибка сохранения');
+      const msg = (e as Error).message || 'Ошибка сохранения';
+      setError(msg);
+      notify(msg, { type: 'error' });
     } finally {
       setSaving(false);
     }
   }, [slug, title, audience, description, duration, budget, status, stops, isEdit, record, notify, redirect]);
 
+  const handleDelete = useCallback(async () => {
+    if (!isEdit || !record?.dbId) return;
+    if (!window.confirm(`Удалить маршрут «${record.title}»?`)) return;
+    setDeleting(true);
+    try {
+      const res = await api.culturalRoutes.remove(record.dbId);
+      if (!res.ok) {
+        const msg = res.data?.error || 'Не удалось удалить маршрут';
+        setError(msg);
+        notify(msg, { type: 'error' });
+        return;
+      }
+      notify('Маршрут удалён', { type: 'success' });
+      redirect('list', 'admin/routes');
+    } finally {
+      setDeleting(false);
+    }
+  }, [isEdit, record, notify, redirect]);
+
   const fallbackCoords = stopsWithCoords.map((s) => s.coords!);
-  const polylineCoords = routedCoords && routedCoords.length >= 2 ? routedCoords : fallbackCoords;
+  const isNativeRouted =
+    routeResult !== null && routeResult.source !== 'direct' && routeResult.coordinates.length >= 2;
+  const polylineCoords =
+    routeResult && routeResult.coordinates.length >= 2 ? routeResult.coordinates : fallbackCoords;
 
   const inputStyle: React.CSSProperties = {
     width: '100%',
-    padding: '6px 8px',
-    border: '1px solid #ccc',
-    borderRadius: 4,
-    fontSize: 13,
+    boxSizing: 'border-box',
+    padding: '8px 10px',
+    border: '1px solid #cbd5e1',
+    borderRadius: 8,
+    fontSize: 13.5,
+    background: '#fff',
   };
 
   return (
-    <div style={{ display: 'flex', gap: 16, minHeight: '70vh', padding: 16 }}>
-      {/* Left — form */}
-      <div style={{ flex: '0 0 400px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <label style={{ fontSize: 12, fontWeight: 600 }}>
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(340px, 430px) 1fr',
+        gap: 18,
+        minHeight: '76vh',
+        padding: 18,
+      }}
+    >
+      {/* Left — metadata & interactive stops list */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
           Название маршрута *
           <input
             type="text"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => handleTitleChange(e.target.value)}
+            placeholder="Например: Исторический центр за 2 часа"
             style={{ ...inputStyle, marginTop: 4 }}
             required
           />
         </label>
-        <label style={{ fontSize: 12, fontWeight: 600 }}>
+
+        <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
           Slug (URL) *
           <input
             type="text"
             value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            style={{ ...inputStyle, marginTop: 4 }}
+            onChange={(e) => {
+              setSlugTouched(true);
+              setSlug(e.target.value.toLowerCase());
+            }}
+            style={{ ...inputStyle, marginTop: 4, fontFamily: 'monospace' }}
             required
-            placeholder="family-walk"
+            placeholder="historic-center"
           />
         </label>
-        <label style={{ fontSize: 12, fontWeight: 600 }}>
-          Аудитория
-          <input
-            type="text"
-            value={audience}
-            onChange={(e) => setAudience(e.target.value)}
-            style={{ ...inputStyle, marginTop: 4 }}
-            placeholder="Семья с детьми, Для двоих…"
-          />
-        </label>
-        <label style={{ fontSize: 12, fontWeight: 600 }}>
+
+        <div>
+          <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', display: 'block' }}>
+            Аудитория
+            <input
+              type="text"
+              value={audience}
+              onChange={(e) => setAudience(e.target.value)}
+              style={{ ...inputStyle, marginTop: 4 }}
+              placeholder="Семья с детьми, Для двоих…"
+            />
+          </label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+            {AUDIENCE_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setAudience(preset)}
+                style={{
+                  padding: '3px 9px',
+                  borderRadius: 999,
+                  fontSize: 11.5,
+                  border: audience === preset ? '1px solid #4f46e5' : '1px solid #cbd5e1',
+                  background: audience === preset ? '#eef2ff' : '#f8fafc',
+                  color: audience === preset ? '#4f46e5' : '#475569',
+                  cursor: 'pointer',
+                }}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
           Описание
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            style={{ ...inputStyle, marginTop: 4, minHeight: 60 }}
+            style={{ ...inputStyle, marginTop: 4, minHeight: 58, resize: 'vertical' }}
+            placeholder="Коротко о том, что увидят гости по пути…"
             rows={2}
           />
         </label>
+
         <div style={{ display: 'flex', gap: 8 }}>
-          <label style={{ fontSize: 12, fontWeight: 600, flex: 1 }}>
+          <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', flex: 1 }}>
             Длительность
             <input
               type="text"
               value={duration}
               onChange={(e) => setDuration(e.target.value)}
               style={{ ...inputStyle, marginTop: 4 }}
-              placeholder="3–4 ч"
+              placeholder="2–3 ч"
             />
           </label>
-          <label style={{ fontSize: 12, fontWeight: 600, flex: 1 }}>
+          <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155', flex: 1 }}>
             Бюджет
             <input
               type="text"
@@ -349,112 +538,110 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
             />
           </label>
         </div>
-        <label style={{ fontSize: 12, fontWeight: 600 }}>
-          Статус
+
+        <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
+          Статус публикации
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as 'draft' | 'published')}
             style={{ ...inputStyle, marginTop: 4 }}
           >
-            <option value="draft">Черновик</option>
             <option value="published">Опубликовано</option>
+            <option value="draft">Черновик</option>
           </select>
         </label>
 
-        {/* Stops */}
-        <div style={{ borderTop: '1px solid #ddd', paddingTop: 10, marginTop: 4 }}>
-          <div style={{ fontWeight: 600, marginBottom: 8 }}>Остановки ({stops.length})</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 280, overflowY: 'auto' }}>
-            {stops.map((s, i) => (
-              <div
-                key={s.key}
+        {/* Stops section */}
+        <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 12, marginTop: 4 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 8,
+            }}
+          >
+            <span style={{ fontWeight: 700, fontSize: 13.5, color: '#0f172a' }}>
+              Остановки маршрута ({stops.length})
+            </span>
+            {stopsWithCoords.length >= 3 && (
+              <button
+                type="button"
+                onClick={handleOptimize}
                 style={{
-                  border: '1px solid #ddd',
-                  borderRadius: 8,
-                  padding: 10,
-                  background: s.coords ? '#f0fdf4' : '#fff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '4px 10px',
+                  borderRadius: 999,
+                  border: '1px solid #4f46e5',
+                  background: '#eef2ff',
+                  color: '#4f46e5',
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                  <span style={{ fontWeight: 700, minWidth: 18 }}>{i + 1}.</span>
-                  <input
-                    type="text"
-                    value={s.title}
-                    onChange={(e) => updateStop(s.key, { title: e.target.value })}
-                    placeholder="Название остановки"
-                    style={{ ...inputStyle, flex: 1 }}
-                  />
-                  <button type="button" onClick={() => moveStop(s.key, -1)} disabled={i === 0} title="Выше">
-                    <ArrowUp size={14} />
-                  </button>
-                  <button type="button" onClick={() => moveStop(s.key, 1)} disabled={i === stops.length - 1} title="Ниже">
-                    <ArrowDown size={14} />
-                  </button>
-                  <button type="button" onClick={() => removeStop(s.key)} title="Удалить">
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={s.desc}
-                  onChange={(e) => updateStop(s.key, { desc: e.target.value })}
-                  placeholder="Описание"
-                  style={{ ...inputStyle, marginBottom: 4 }}
-                />
-                {s.placeLabel && (
-                  <div style={{ fontSize: 11, color: '#666' }}>Метка: {s.placeLabel}</div>
-                )}
-                {s.coords && (
-                  <div style={{ fontSize: 11, color: '#16a34a' }}>
-                    {s.coords[0].toFixed(5)}, {s.coords[1].toFixed(5)}
-                  </div>
-                )}
-              </div>
-            ))}
+                <Sparkles size={12} />
+                Оптимизировать порядок
+              </button>
+            )}
           </div>
 
-          <div style={{ marginTop: 12 }}>
-            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
-              Добавить из существующей метки:
-            </div>
+          {/* Search existing places */}
+          <div style={{ position: 'relative', marginBottom: 10 }}>
             <input
               type="text"
               value={placeQuery}
-              onChange={(e) => setPlaceQuery(e.target.value)}
-              placeholder="Поиск места…"
+              onFocus={() => setPlaceMenuOpen(true)}
+              onBlur={() => setTimeout(() => setPlaceMenuOpen(false), 180)}
+              onChange={(e) => {
+                setPlaceQuery(e.target.value);
+                setPlaceMenuOpen(true);
+              }}
+              placeholder="+ Добавить остановку из меток карты…"
               style={inputStyle}
             />
-            {placeQuery && filteredPlaces.length > 0 && (
+            {placeMenuOpen && filteredPlaces.length > 0 && (
               <ul
                 style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 4px)',
+                  left: 0,
+                  right: 0,
+                  zIndex: 1000,
                   listStyle: 'none',
-                  margin: '4px 0 0',
-                  padding: 0,
-                  maxHeight: 160,
+                  margin: 0,
+                  padding: 4,
+                  maxHeight: 200,
                   overflowY: 'auto',
-                  border: '1px solid #ddd',
-                  borderRadius: 4,
+                  background: '#fff',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 10,
+                  boxShadow: '0 10px 24px rgba(15,23,42,0.12)',
                 }}
               >
                 {filteredPlaces.map((p) => (
                   <li key={p.id}>
                     <button
                       type="button"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => addStopFromPlace(p)}
                       style={{
                         display: 'block',
                         width: '100%',
                         textAlign: 'left',
-                        padding: '6px 10px',
+                        padding: '7px 10px',
                         border: 'none',
-                        background: 'none',
+                        borderRadius: 8,
+                        background: 'transparent',
                         cursor: 'pointer',
                         fontSize: 13,
                       }}
                     >
                       <strong>{p.shortTitle || p.title}</strong>
                       <br />
-                      <small style={{ color: '#666' }}>{p.address}</small>
+                      <small style={{ color: '#64748b' }}>{p.address}</small>
                     </button>
                   </li>
                 ))}
@@ -462,65 +649,356 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
             )}
           </div>
 
-          <div style={{ marginTop: 10, fontSize: 12, color: '#666' }}>
-            Клик по карте справа добавляет точку без привязки к метке.
+          {/* Stops list */}
+          {stops.length === 0 ? (
+            <div
+              style={{
+                border: '1px dashed #cbd5e1',
+                borderRadius: 10,
+                padding: 16,
+                textAlign: 'center',
+                fontSize: 12.5,
+                color: '#64748b',
+                background: '#f8fafc',
+              }}
+            >
+              Выберите метку из списка выше или кликните в любое место на карте справа, чтобы
+              добавить первую остановку.
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                maxHeight: 300,
+                overflowY: 'auto',
+                paddingRight: 2,
+              }}
+            >
+              {stops.map((s, i) => (
+                <div
+                  key={s.key}
+                  style={{
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 10,
+                    padding: 10,
+                    background: s.coords ? '#f8fafc' : '#fff7ed',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                    <span
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: 999,
+                        background: '#1c1a17',
+                        color: '#fff',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        display: 'grid',
+                        placeItems: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {i + 1}
+                    </span>
+                    <input
+                      type="text"
+                      value={s.title}
+                      onChange={(e) => updateStop(s.key, { title: e.target.value })}
+                      placeholder="Название остановки"
+                      style={{ ...inputStyle, flex: 1, padding: '5px 8px' }}
+                    />
+                    {s.coords && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          mapInstance?.setCenter(s.coords!, 16, { duration: 300 })
+                        }
+                        title="Показать на карте"
+                        style={{
+                          border: '1px solid #e2e8f0',
+                          borderRadius: 6,
+                          background: '#fff',
+                          padding: 4,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Crosshair size={13} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => moveStop(s.key, -1)}
+                      disabled={i === 0}
+                      title="Выше"
+                      style={{
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 6,
+                        background: '#fff',
+                        padding: 4,
+                        cursor: i === 0 ? 'default' : 'pointer',
+                        opacity: i === 0 ? 0.35 : 1,
+                      }}
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveStop(s.key, 1)}
+                      disabled={i === stops.length - 1}
+                      title="Ниже"
+                      style={{
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 6,
+                        background: '#fff',
+                        padding: 4,
+                        cursor: i === stops.length - 1 ? 'default' : 'pointer',
+                        opacity: i === stops.length - 1 ? 0.35 : 1,
+                      }}
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeStop(s.key)}
+                      title="Удалить"
+                      style={{
+                        border: '1px solid #fecaca',
+                        borderRadius: 6,
+                        background: '#fef2f2',
+                        color: '#dc2626',
+                        padding: 4,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={s.desc}
+                    onChange={(e) => updateStop(s.key, { desc: e.target.value })}
+                    placeholder="Короткое описание остановки"
+                    style={{ ...inputStyle, padding: '5px 8px', fontSize: 12.5, marginBottom: 4 }}
+                  />
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      fontSize: 11,
+                      color: '#64748b',
+                    }}
+                  >
+                    <span>{s.placeLabel ? `Метка: ${s.placeLabel}` : 'Произвольная точка'}</span>
+                    {s.coords && (
+                      <span style={{ color: '#15803d', fontFamily: 'monospace' }}>
+                        {s.coords[0].toFixed(4)}, {s.coords[1].toFixed(4)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={{ marginTop: 8, fontSize: 12, color: '#64748b' }}>
+            Клик по карте добавляет новую остановку. Любую метку можно перетащить мышкой — линия
+            маршрута перестроится автоматически.
           </div>
         </div>
 
-        {routeError && <div style={{ color: '#dc2626', fontSize: 13 }}>{routeError}</div>}
-        {routing && <div style={{ color: '#2563eb', fontSize: 13 }}>Строим маршрут…</div>}
-        {error && <div style={{ color: '#dc2626', fontSize: 13 }}>{error}</div>}
-
-        <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
+        {error && (
+          <div
             style={{
-              padding: '8px 20px',
-              background: '#1c1a17',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 6,
-              cursor: saving ? 'not-allowed' : 'pointer',
-              opacity: saving ? 0.6 : 1,
+              padding: '8px 12px',
+              borderRadius: 8,
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              color: '#dc2626',
+              fontSize: 13,
+              fontWeight: 500,
             }}
           >
-            {saving ? 'Сохранение…' : isEdit ? 'Сохранить' : 'Создать маршрут'}
-          </button>
+            {error}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 8 }}>
           <button
             type="button"
-            onClick={() => redirect('list')}
+            onClick={() => void handleSave()}
+            disabled={saving || deleting}
             style={{
-              padding: '8px 20px',
-              background: 'transparent',
-              color: '#1c1a17',
-              border: '1px solid #ccc',
-              borderRadius: 6,
+              flex: 1,
+              padding: '10px 18px',
+              background: '#4f46e5',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 10,
+              fontWeight: 600,
+              fontSize: 14,
+              cursor: saving ? 'not-allowed' : 'pointer',
+              opacity: saving ? 0.65 : 1,
+            }}
+          >
+            {saving ? 'Сохранение…' : isEdit ? 'Сохранить изменения' : 'Создать маршрут'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => redirect('list', 'admin/routes')}
+            style={{
+              padding: '10px 16px',
+              background: '#fff',
+              color: '#334155',
+              border: '1px solid #cbd5e1',
+              borderRadius: 10,
+              fontWeight: 600,
+              fontSize: 14,
               cursor: 'pointer',
             }}
           >
             Отмена
           </button>
+
+          {isEdit && (
+            <button
+              type="button"
+              onClick={() => void handleDelete()}
+              disabled={deleting || saving}
+              title="Удалить маршрут"
+              style={{
+                padding: '10px 12px',
+                background: '#fef2f2',
+                color: '#dc2626',
+                border: '1px solid #fecaca',
+                borderRadius: 10,
+                cursor: deleting ? 'wait' : 'pointer',
+              }}
+            >
+              <Trash2 size={16} />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Right — map */}
+      {/* Right — interactive native routing map */}
       <div
         style={{
-          flex: 1,
-          minHeight: 400,
-          borderRadius: 12,
+          minHeight: 520,
+          borderRadius: 14,
           overflow: 'hidden',
-          border: '1px solid #ddd',
+          border: '1px solid #e2e8f0',
           position: 'relative',
+          background: '#f1f5f9',
         }}
       >
+        {/* Top floating controls */}
+        <div
+          style={{
+            position: 'absolute',
+            top: 12,
+            left: 12,
+            right: 12,
+            zIndex: 20,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            pointerEvents: 'none',
+          }}
+        >
+          <div
+            style={{
+              pointerEvents: 'auto',
+              display: 'inline-flex',
+              background: 'rgba(255,255,255,0.95)',
+              border: '1px solid #cbd5e1',
+              borderRadius: 999,
+              padding: 3,
+              boxShadow: '0 4px 14px rgba(15,23,42,0.1)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setRoutingMode('pedestrian')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '5px 12px',
+                borderRadius: 999,
+                border: 'none',
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+                background: routingMode === 'pedestrian' ? '#1c1a17' : 'transparent',
+                color: routingMode === 'pedestrian' ? '#fff' : '#334155',
+              }}
+            >
+              <Footprints size={14} />
+              Пешком
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoutingMode('auto')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '5px 12px',
+                borderRadius: 999,
+                border: 'none',
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+                background: routingMode === 'auto' ? '#1c1a17' : 'transparent',
+                color: routingMode === 'auto' ? '#fff' : '#334155',
+              }}
+            >
+              <Car size={14} />
+              На авто
+            </button>
+          </div>
+
+          {stopsWithCoords.length >= 2 && (
+            <button
+              type="button"
+              onClick={handleFitBounds}
+              style={{
+                pointerEvents: 'auto',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '7px 12px',
+                borderRadius: 999,
+                border: '1px solid #cbd5e1',
+                background: 'rgba(255,255,255,0.95)',
+                color: '#0f172a',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                boxShadow: '0 4px 14px rgba(15,23,42,0.1)',
+              }}
+            >
+              <Maximize2 size={13} />
+              Весь маршрут
+            </button>
+          )}
+        </div>
+
         <YMaps query={YMAPS_QUERY}>
           <Map
             defaultState={{ center: INITIAL_CENTER, zoom: 14, behaviors: ['default'] }}
-            instanceRef={setMapInstance}
-            onClick={handleMapClick}
+            modules={MAP_MODULES}
+            onLoad={handleYmapsLoad}
+            instanceRef={mapRef}
+            onClick={(e: unknown) => handleMapClick(e as YMapsEvent)}
             width="100%"
             height="100%"
             options={{ suppressMapOpenBlock: true }}
@@ -529,12 +1007,21 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
               <Placemark
                 key={s.key}
                 geometry={s.coords!}
-                properties={{ hintContent: `${i + 1}. ${s.title || 'Точка'}` }}
-                options={{ preset: 'islands#greenStretchyIcon' }}
-                onDragEnd={(e: ymaps.IEvent) => {
-                  const target = e.get('target') as ymaps.Placemark;
-                  const coords = target.geometry!.getCoordinates() as [number, number];
-                  updateStop(s.key, { coords });
+                properties={{
+                  iconContent: String(i + 1),
+                  hintContent: `${i + 1}. ${s.title || 'Точка'}`,
+                }}
+                options={{
+                  draggable: true,
+                  preset: 'islands#darkGreenCircleIcon',
+                }}
+                onDragEnd={(e: unknown) => {
+                  const ev = e as YMapsEvent;
+                  const target = ev.get('target') as {
+                    geometry?: { getCoordinates?: () => LatLon };
+                  };
+                  const coords = target?.geometry?.getCoordinates?.();
+                  if (coords) updateStop(s.key, { coords });
                 }}
               />
             ))}
@@ -543,31 +1030,85 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
               <Polyline
                 geometry={polylineCoords}
                 options={{
-                  strokeColor: routedCoords && routedCoords.length >= 2 ? '#1c1a17' : '#94a3b8',
-                  strokeWidth: routedCoords && routedCoords.length >= 2 ? 4 : 2,
-                  strokeStyle: routedCoords && routedCoords.length >= 2 ? 'solid' : 'shortdash',
-                  strokeOpacity: 0.85,
+                  strokeColor: isNativeRouted ? '#1c1a17' : '#64748b',
+                  strokeWidth: isNativeRouted ? 5 : 3,
+                  strokeStyle: isNativeRouted ? 'solid' : 'shortdash',
+                  strokeOpacity: 0.9,
                 }}
               />
             )}
+
+            <ZoomControl options={{ size: 'small', position: { right: 14, bottom: 72 } }} />
           </Map>
         </YMaps>
-        {(!routedCoords || routedCoords.length < 2) && stopsWithCoords.length >= 2 && (
+
+        {/* Bottom route telemetry bar */}
+        {stopsWithCoords.length >= 2 && (
           <div
             style={{
               position: 'absolute',
-              bottom: 12,
-              left: '50%',
-              transform: 'translateX(-50%)',
-              background: 'rgba(255,255,255,.92)',
-              padding: '6px 14px',
-              borderRadius: 20,
-              fontSize: 12,
-              color: '#666',
-              whiteSpace: 'nowrap',
+              bottom: 14,
+              left: 14,
+              right: 14,
+              zIndex: 20,
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              background: 'rgba(255,255,255,0.96)',
+              border: '1px solid #cbd5e1',
+              borderRadius: 12,
+              padding: '9px 14px',
+              boxShadow: '0 8px 24px rgba(15,23,42,0.12)',
+              fontSize: 12.5,
             }}
           >
-            Пунктир — временная линия. Сплошная появится после построения маршрута.
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <RouteIcon size={15} color="#4f46e5" />
+              {routing ? (
+                <span style={{ color: '#4f46e5', fontWeight: 600 }}>
+                  Прокладываем маршрут по улицам…
+                </span>
+              ) : routeResult ? (
+                <>
+                  <strong>{formatDistanceRu(routeResult.distanceMeters)}</strong>
+                  <span style={{ color: '#64748b' }}>·</span>
+                  <strong>~{formatDurationRu(routeResult.durationSeconds)}</strong>
+                  <span
+                    style={{
+                      padding: '2px 8px',
+                      borderRadius: 999,
+                      background: isNativeRouted ? '#ecfdf5' : '#f1f5f9',
+                      color: isNativeRouted ? '#15803d' : '#475569',
+                      fontSize: 11,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {SOURCE_LABELS[routeResult.source]}
+                  </span>
+                </>
+              ) : null}
+            </div>
+
+            {routeResult && !routing && (
+              <button
+                type="button"
+                onClick={() => setDuration(`~${formatDurationRu(routeResult.durationSeconds)}`)}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 8,
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#0f172a',
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Подставить в длительность
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -577,42 +1118,73 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
 
 // ---------- list / create / edit ----------
 
+const routeFilters = [
+  <TextInput
+    key="search"
+    source="search"
+    label="Поиск"
+    alwaysOn
+    placeholder="Название, slug или аудитория"
+  />,
+  <SelectInput
+    key="status"
+    source="status"
+    label="Статус"
+    choices={STATUS_CHOICES}
+    alwaysOn
+    emptyText="Все статусы"
+  />,
+];
+
 export const RouteList = () => (
-  <List resource="admin/routes" sort={{ field: 'title', order: 'ASC' }} perPage={50} exporter={false}>
+  <List
+    filters={routeFilters}
+    sort={{ field: 'title', order: 'ASC' }}
+    perPage={50}
+    exporter={false}
+  >
     <Datagrid rowClick="edit" bulkActionButtons={false}>
       <TextField source="title" label="Название" />
       <TextField source="slug" label="Slug" />
-      <TextField source="audience" label="Аудитория" />
-      <TextField source="duration" label="Длительность" />
+      <TextField source="audience" label="Аудитория" emptyText="—" />
+      <TextField source="duration" label="Длительность" emptyText="—" />
       <FunctionField
         label="Остановок"
-        render={(r: CulturalRouteDto) => r.stops?.length ?? 0}
+        sortable={false}
+        render={(r: CulturalRouteDto) => (
+          <Chip size="small" label={`${r.stops?.length ?? 0}`} variant="outlined" />
+        )}
       />
       <FunctionField
         label="Статус"
-        render={(r: { status?: string }) => statusNames[r.status || ''] || r.status || '—'}
+        sortBy="status"
+        render={(r: { status?: string }) => (
+          <Chip
+            size="small"
+            label={statusNames[r.status || ''] || r.status || '—'}
+            color={r.status === 'published' ? 'success' : 'default'}
+            variant={r.status === 'published' ? 'filled' : 'outlined'}
+          />
+        )}
       />
     </Datagrid>
   </List>
 );
 
 export const RouteCreate = () => (
-  <Create resource="admin/routes" redirect="list">
-    <SimpleForm>
-      <RouteEditor />
-    </SimpleForm>
+  <Create title="Новый культурный маршрут" redirect="list">
+    <RouteEditor />
   </Create>
 );
 
 export const RouteEdit = () => (
-  <Edit resource="admin/routes" redirect="list">
-    <SimpleForm>
-      <RouteEditInner />
-    </SimpleForm>
+  <Edit title="Редактирование маршрута" redirect="list">
+    <RouteEditInner />
   </Edit>
 );
 
 function RouteEditInner() {
   const record = useRecordContext<CulturalRouteDto>();
-  return <RouteEditor record={record ?? undefined} />;
+  if (!record) return <Loading />;
+  return <RouteEditor key={record.dbId ?? record.id} record={record} />;
 }

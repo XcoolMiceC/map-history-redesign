@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Compass, Heart, Landmark, Users } from 'lucide-react';
-import { useApp } from '@/context';
+import { ArrowRight, Compass, Heart, Landmark, Route as RouteIcon, Users } from 'lucide-react';
 import { api, type CulturalRouteDto } from '@/api';
 
 const AUDIENCES = [
@@ -10,24 +9,28 @@ const AUDIENCES = [
     title: 'Семьям с детьми',
     desc: 'Интерактивные мероприятия, творческие мастерские, музеи с практическими занятиями и семейные события.',
     icon: Users,
+    keywords: ['family', 'семь', 'дет', 'ребён', 'ребен'],
   },
   {
     key: 'couples' as const,
     title: 'Для двоих',
     desc: 'Театр, выставки, концерты и культурные прогулки для атмосферного вечера в центре города.',
     icon: Heart,
+    keywords: ['couples', 'двоих', 'пар', 'романт', 'вечер'],
   },
   {
     key: 'seniors' as const,
     title: 'Для старшего поколения',
     desc: 'Музеи, экскурсии с гидом, камерные концерты и спокойные маршруты по историческому центру.',
     icon: Landmark,
+    keywords: ['seniors', 'старш', 'спокойн', 'истор', 'экскурс'],
   },
   {
     key: 'solo' as const,
     title: 'Для себя',
     desc: 'Городские локации, выставки, самостоятельное исследование архитектуры и новые впечатления.',
     icon: Compass,
+    keywords: ['solo', 'себя', 'соло', 'самостоят', 'один'],
   },
 ];
 
@@ -45,15 +48,37 @@ const FALLBACK_ROUTES: CulturalRouteDto[] = [
     budget: 'Бесплатно / до 500 ₽',
     status: 'published',
     stops: [
-      { num: 1, title: 'Кластер «Кировка» · «Песочные истории»', desc: 'Крепость из кинетического песка, история города на ощупь', placeId: 'kirovka', coords: [55.1618, 61.4011] },
-      { num: 2, title: '«Озорная игротека»', desc: 'Настольные игры серии «Удивительный Челябинск»', placeId: 'kirovka', coords: [55.1618, 61.4011] },
-      { num: 3, title: 'Детская библиотека №17 (0+)', desc: 'Мастер-класс по росписи фигурок и «Мамины сказки»', placeId: 'library', coords: [55.1629, 61.4112] },
+      {
+        num: 1,
+        title: 'Кластер «Кировка» · «Песочные истории»',
+        desc: 'Крепость из кинетического песка, история города на ощупь',
+        placeId: 'kirovka',
+        coords: [55.1618, 61.4011],
+      },
+      {
+        num: 2,
+        title: '«Озорная игротека»',
+        desc: 'Настольные игры серии «Удивительный Челябинск»',
+        placeId: 'kirovka',
+        coords: [55.1618, 61.4011],
+      },
+      {
+        num: 3,
+        title: 'Детская библиотека №17 (0+)',
+        desc: 'Мастер-класс по росписи фигурок и «Мамины сказки»',
+        placeId: 'library',
+        coords: [55.1629, 61.4112],
+      },
     ],
   },
 ];
 
+function matchesAudience(route: CulturalRouteDto, keywords: readonly string[]): boolean {
+  const hay = `${route.audience} ${route.title} ${route.slug}`.toLowerCase();
+  return keywords.some((kw) => hay.includes(kw));
+}
+
 export function RoutesPage() {
-  const { showPlaceOnMap } = useApp();
   const navigate = useNavigate();
   const [routes, setRoutes] = useState<CulturalRouteDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,23 +92,26 @@ export function RoutesPage() {
     });
   }, []);
 
-  const activeRoute = routes.find((r) => r.slug === selectedSlug) ?? routes[0];
+  const activeRoute = useMemo(
+    () => routes.find((r) => r.slug === selectedSlug) ?? routes[0],
+    [routes, selectedSlug],
+  );
 
-  // Group routes by audience keyword for the category cards
-  const audienceRoutes = AUDIENCES.map((a) => {
-    const match = routes.find((r) =>
-      r.audience.toLowerCase().includes(a.key) ||
-      r.title.toLowerCase().includes(a.key) ||
-      (a.key === 'family' && r.slug === 'family'),
-    );
-    return { ...a, route: match };
-  });
+  // Match published routes to audience cards using Russian & Latin keywords
+  const audienceRoutes = useMemo(
+    () =>
+      AUDIENCES.map((a) => ({
+        ...a,
+        route: routes.find((r) => matchesAudience(r, a.keywords)),
+      })),
+    [routes],
+  );
 
   const handleOpen = (route: CulturalRouteDto | undefined) => {
     if (!route) return;
-    // If every stop has a placeId that resolves on the map, use showPlaceOnMap
-    // for the first one; otherwise navigate to map with route state
-    navigate('/map', { state: { openRoute: true, routeSlug: route.slug } });
+    navigate(`/map?route=${encodeURIComponent(route.slug)}`, {
+      state: { openRoute: true, routeSlug: route.slug },
+    });
   };
 
   return (
@@ -92,14 +120,16 @@ export function RoutesPage() {
         <header className="page-header">
           <h1 className="page-title">Культурные маршруты</h1>
           <p className="page-subtitle">
-            Подборки мест и событий для прогулки по Челябинску — выберите формат, чтобы увидеть
-            остановки
+            Подборки мест и событий для прогулки по Челябинску — выберите готовый маршрут или
+            соберите собственный на карте
           </p>
         </header>
 
         {loading ? (
           <div className="paper-card mx-auto max-w-lg py-12 text-center">
-            <p className="font-display text-2xl font-semibold text-foreground">Загрузка маршрутов…</p>
+            <p className="font-display text-2xl font-semibold text-foreground">
+              Загрузка маршрутов…
+            </p>
           </div>
         ) : routes.length === 0 ? (
           <div className="paper-card mx-auto max-w-lg py-12 text-center">
@@ -131,19 +161,52 @@ export function RoutesPage() {
                     </span>
                     <h2 className="route-category-title">{item.title}</h2>
                     <p className="route-category-desc">
-                      {route ? route.description.slice(0, 120) + (route.description.length > 120 ? '…' : '') : item.desc}
+                      {route
+                        ? route.description.slice(0, 120) +
+                          (route.description.length > 120 ? '…' : '')
+                        : item.desc}
                     </p>
                   </button>
                 );
               })}
             </div>
 
+            {routes.length > 1 && (
+              <div
+                className="mb-8 flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label="Все опубликованные маршруты"
+              >
+                <span className="mr-1 font-mono text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  Все маршруты:
+                </span>
+                {routes.map((r) => {
+                  const selected = activeRoute?.slug === r.slug;
+                  return (
+                    <button
+                      key={r.slug}
+                      type="button"
+                      onClick={() => setSelectedSlug(r.slug)}
+                      className={`filter-pill ${selected ? 'active' : ''}`}
+                    >
+                      {r.title}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {activeRoute && (
-              <section className="route-preview-section" aria-label="Предпросмотр выбранного маршрута">
+              <section
+                className="route-preview-section"
+                aria-label="Предпросмотр выбранного маршрута"
+              >
                 <div className="section-label">Маршрут</div>
                 <div className="route-preview-card">
                   <div className="route-preview-info">
-                    <span className="route-audience-badge">{activeRoute.audience || 'Маршрут'}</span>
+                    <span className="route-audience-badge">
+                      {activeRoute.audience || 'Маршрут'}
+                    </span>
                     <h2 className="route-preview-title">{activeRoute.title}</h2>
 
                     <div className="route-meta-row">
@@ -169,14 +232,25 @@ export function RoutesPage() {
                       <p className="route-preview-desc">{activeRoute.description}</p>
                     )}
 
-                    <button
-                      type="button"
-                      className="card-action"
-                      onClick={() => handleOpen(activeRoute)}
-                    >
-                      <span>Открыть маршрут на карте</span>
-                      <ArrowRight className="size-4" aria-hidden="true" />
-                    </button>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        className="card-action"
+                        onClick={() => handleOpen(activeRoute)}
+                      >
+                        <span>Открыть маршрут на карте</span>
+                        <ArrowRight className="size-4" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        className="btn-secondary inline-flex items-center gap-2"
+                        onClick={() => navigate('/map', { state: { openCustomRoute: true } })}
+                      >
+                        <RouteIcon className="size-4" aria-hidden="true" />
+                        <span>Собрать свой маршрут</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="route-stops-preview">

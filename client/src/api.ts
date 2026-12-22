@@ -194,9 +194,11 @@ export async function refreshAuthSession(): Promise<boolean> {
 
   refreshInFlight = (async () => {
     try {
+      const csrf = getCsrfToken();
       const res = await fetch('/api/auth/refresh', {
         method: 'POST',
         credentials: 'include',
+        headers: csrf ? { 'X-CSRF-Token': csrf } : undefined,
       });
       return res.ok;
     } catch {
@@ -297,6 +299,7 @@ export interface AfishaEventDto {
   price: string;
   image: string | null;
   date: string;
+  startsAt?: string;
   status: 'draft' | 'published';
 }
 
@@ -389,7 +392,7 @@ export const api = {
           data: {} as { user: User; session?: AuthSessionInfo },
         });
       }
-      return request<{ user: User; session?: AuthSessionInfo }>('/api/auth/me');
+      return request<{ user: User; session?: AuthSessionInfo }>('/api/auth/me', undefined, false);
     },
     sessions() {
       if (IS_STATIC_DEMO) {
@@ -529,19 +532,19 @@ export const api = {
       return request<AfishaEventDto[]>('/api/admin/afisha');
     },
     create(payload: Record<string, unknown>) {
-      return request<{ success: boolean; event: AfishaEventDto }>('/api/admin/afisha', {
+      return request<{ success: boolean; event: AfishaEventDto; error?: string }>('/api/admin/afisha', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
     },
     update(id: number, payload: Record<string, unknown>) {
-      return request<{ success: boolean; event: AfishaEventDto }>(`/api/admin/afisha/${id}`, {
+      return request<{ success: boolean; event: AfishaEventDto; error?: string }>(`/api/admin/afisha/${id}`, {
         method: 'PUT',
         body: JSON.stringify(payload),
       });
     },
     remove(id: number) {
-      return request<{ success: boolean }>(`/api/admin/afisha/${id}`, { method: 'DELETE' });
+      return request<{ success: boolean; error?: string }>(`/api/admin/afisha/${id}`, { method: 'DELETE' });
     },
   },
 
@@ -563,19 +566,19 @@ export const api = {
       return request<CulturalRouteDto[]>('/api/admin/routes');
     },
     create(payload: Record<string, unknown>) {
-      return request<{ success: boolean; route: CulturalRouteDto }>('/api/admin/routes', {
+      return request<{ success: boolean; route: CulturalRouteDto; error?: string }>('/api/admin/routes', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
     },
     update(id: number, payload: Record<string, unknown>) {
-      return request<{ success: boolean; route: CulturalRouteDto }>(`/api/admin/routes/${id}`, {
+      return request<{ success: boolean; route: CulturalRouteDto; error?: string }>(`/api/admin/routes/${id}`, {
         method: 'PUT',
         body: JSON.stringify(payload),
       });
     },
     remove(id: number) {
-      return request<{ success: boolean }>(`/api/admin/routes/${id}`, { method: 'DELETE' });
+      return request<{ success: boolean; error?: string }>(`/api/admin/routes/${id}`, { method: 'DELETE' });
     },
   },
 };
