@@ -125,28 +125,28 @@ export async function placesModeratorRoutes(
 
   // --- moderation ---
 
-  // GET /api/moderator/queue — pending places (oldest first)
-  app.get('/moderator/queue', { preHandler: requireModerator }, async () => {
+  // GET /<apiPrefix>/queue — pending places (oldest first)
+  app.get('/queue', { preHandler: requireModerator }, async () => {
     const places = await service.findPending();
     return places.map(formatUserPlace);
   });
 
-  // GET /api/moderator/queue/count
-  app.get('/moderator/queue/count', { preHandler: requireModerator }, async () => {
+  // GET /<apiPrefix>/queue/count
+  app.get('/queue/count', { preHandler: requireModerator }, async () => {
     const count = await service.countPending();
     return { count };
   });
 
-  // GET /api/moderator/queue/:id
-  app.get<IdParams>('/moderator/queue/:id', { preHandler: requireModerator }, async (req, reply) => {
+  // GET /<apiPrefix>/queue/:id
+  app.get<IdParams>('/queue/:id', { preHandler: requireModerator }, async (req, reply) => {
     const dbId = parseDbId(req.params.id);
     const place = await service.getByIdAny(dbId);
     if (!place) return reply.status(404).send({ error: 'Метка не найдена' });
     return formatUserPlace(place);
   });
 
-  // POST /api/moderator/queue/:id/approve
-  app.post<IdParams>('/moderator/queue/:id/approve', { preHandler: requireModerator }, async (req, reply) => {
+  // POST /<apiPrefix>/queue/:id/approve
+  app.post<IdParams>('/queue/:id/approve', { preHandler: requireModerator }, async (req, reply) => {
     const dbId = parseDbId(req.params.id);
     const place = await service.getByIdAny(dbId);
     if (!place) return reply.status(404).send({ error: 'Метка не найдена' });
@@ -155,8 +155,8 @@ export async function placesModeratorRoutes(
     return reply.send({ success: true, place: formatUserPlace(updated!) });
   });
 
-  // POST /api/moderator/queue/:id/reject
-  app.post<IdParams>('/moderator/queue/:id/reject', { preHandler: requireModerator }, async (req, reply) => {
+  // POST /<apiPrefix>/queue/:id/reject
+  app.post<IdParams>('/queue/:id/reject', { preHandler: requireModerator }, async (req, reply) => {
     const dbId = parseDbId(req.params.id);
     const reason = String((req.body as { reason?: string })?.reason || '').trim();
     if (!reason) return reply.status(400).send({ error: 'Укажите причину отклонения' });
@@ -167,8 +167,8 @@ export async function placesModeratorRoutes(
     return reply.send({ success: true, place: formatUserPlace(updated!) });
   });
 
-  // GET /api/moderator/places — paginated list for admin UI
-  app.get('/moderator/places', { preHandler: requireModerator }, async (req) => {
+  // GET /<apiPrefix>/places — paginated list for admin UI
+  app.get('/places', { preHandler: requireModerator }, async (req) => {
     const query = req.query as Record<string, string>;
     const parsed = listPlacesSchema.safeParse(query);
     if (!parsed.success) {
@@ -178,16 +178,16 @@ export async function placesModeratorRoutes(
     return { data: rows.map(formatUserPlace), total };
   });
 
-  // GET /api/moderator/places/:id
-  app.get<IdParams>('/moderator/places/:id', { preHandler: requireModerator }, async (req, reply) => {
+  // GET /<apiPrefix>/places/:id
+  app.get<IdParams>('/places/:id', { preHandler: requireModerator }, async (req, reply) => {
     const dbId = parseDbId(req.params.id);
     const place = await service.getByIdAny(dbId);
     if (!place) return reply.status(404).send({ error: 'Метка не найдена' });
     return formatUserPlace(place);
   });
 
-  // PUT /api/moderator/places/:id — moderator can edit any place (including status & reject reason)
-  app.put<IdParams>('/moderator/places/:id', { preHandler: requireModerator }, async (req, reply) => {
+  // PUT /<apiPrefix>/places/:id — moderator can edit any place (including status & reject reason)
+  app.put<IdParams>('/places/:id', { preHandler: requireModerator }, async (req, reply) => {
     const dbId = parseDbId(req.params.id);
     const parsed = moderatorUpdatePlaceSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -207,8 +207,8 @@ export async function placesModeratorRoutes(
     }
   });
 
-  // DELETE /api/moderator/places/:id
-  app.delete<IdParams>('/moderator/places/:id', { preHandler: requireModerator }, async (req, reply) => {
+  // DELETE /<apiPrefix>/places/:id
+  app.delete<IdParams>('/places/:id', { preHandler: requireModerator }, async (req, reply) => {
     const dbId = parseDbId(req.params.id);
     try {
       const place = await service.getByIdAny(dbId);

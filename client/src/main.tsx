@@ -54,17 +54,16 @@ function NeutralNotFound() {
   );
 }
 
-// Guards /admin/* so bare /admin and invalid tokens return a neutral 404
-// without ever revealing or redirecting to the real obfuscated admin endpoint.
-function AdminGate() {
+// Guards /<24-hex-token>/* so valid tokens mount React-Admin with clean URLs
+// (/<token>/users, /<token>/afisha, /<token>/routes, ...) while invalid tokens
+// and bare /admin return a neutral 404 without leaking the real path.
+function AdminGate({ candidateToken }: { candidateToken: string }) {
   const { pathname } = useLocation();
-  const candidateToken = extractAdminCandidateToken(pathname);
 
   const [state, setState] = useState<{
     status: 'checking' | 'ready' | 'denied';
     config: AdminConfig | null;
   }>(() => {
-    if (!candidateToken) return { status: 'denied', config: null };
     const initial = getAdminConfig();
     if (initial && initial.token === candidateToken) {
       return { status: 'ready', config: initial };
@@ -73,10 +72,6 @@ function AdminGate() {
   });
 
   useEffect(() => {
-    if (!candidateToken) {
-      setState({ status: 'denied', config: null });
-      return;
-    }
     const existing = getAdminConfig();
     if (existing && existing.token === candidateToken) {
       setState({ status: 'ready', config: existing });
@@ -106,7 +101,7 @@ function AdminGate() {
   return (
     <Routes>
       <Route
-        path={`${cfg.token}/*`}
+        path={`/${cfg.token}/*`}
         element={
           <Suspense fallback={null}>
             <AdminApp basename={cfg.path} />
@@ -116,6 +111,21 @@ function AdminGate() {
       <Route path="*" element={<NeutralNotFound />} />
     </Routes>
   );
+}
+
+function RootRouter() {
+  const { pathname } = useLocation();
+
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    return <NeutralNotFound />;
+  }
+
+  const candidateToken = extractAdminCandidateToken(pathname);
+  if (candidateToken) {
+    return <AdminGate candidateToken={candidateToken} />;
+  }
+
+  return <App />;
 }
 
 function Shell() {
@@ -129,11 +139,7 @@ function Shell() {
 
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/admin/*" element={<AdminGate />} />
-        <Route path="/admin" element={<NeutralNotFound />} />
-        <Route path="/*" element={<App />} />
-      </Routes>
+      <RootRouter />
     </BrowserRouter>
   );
 }

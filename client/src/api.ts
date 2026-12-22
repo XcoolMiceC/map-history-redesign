@@ -409,11 +409,11 @@ export const api = {
 
   admin: {
     stats() {
-      return request<AdminStats>(`${getAdminApiBase()}/admin/stats`);
+      return request<AdminStats>(`${getAdminApiBase()}/stats`);
     },
     revokeUserSessions(userId: number | string) {
       return request<{ success: boolean; revoked: number }>(
-        `${getAdminApiBase()}/admin/users/${userId}/revoke-sessions`,
+        `${getAdminApiBase()}/users/${userId}/revoke-sessions`,
         { method: 'POST' },
       );
     },
@@ -530,11 +530,11 @@ export const api = {
       return request<AfishaEventDto[]>('/api/afisha');
     },
     adminList() {
-      return request<AfishaEventDto[]>(`${getAdminApiBase()}/admin/afisha`);
+      return request<AfishaEventDto[]>(`${getAdminApiBase()}/afisha`);
     },
     create(payload: Record<string, unknown>) {
       return request<{ success: boolean; event: AfishaEventDto; error?: string }>(
-        `${getAdminApiBase()}/admin/afisha`,
+        `${getAdminApiBase()}/afisha`,
         {
           method: 'POST',
           body: JSON.stringify(payload),
@@ -543,7 +543,7 @@ export const api = {
     },
     update(id: number, payload: Record<string, unknown>) {
       return request<{ success: boolean; event: AfishaEventDto; error?: string }>(
-        `${getAdminApiBase()}/admin/afisha/${id}`,
+        `${getAdminApiBase()}/afisha/${id}`,
         {
           method: 'PUT',
           body: JSON.stringify(payload),
@@ -552,7 +552,7 @@ export const api = {
     },
     remove(id: number) {
       return request<{ success: boolean; error?: string }>(
-        `${getAdminApiBase()}/admin/afisha/${id}`,
+        `${getAdminApiBase()}/afisha/${id}`,
         { method: 'DELETE' },
       );
     },
@@ -573,11 +573,11 @@ export const api = {
       return request<CulturalRouteDto>(`/api/routes/${id}`);
     },
     adminList() {
-      return request<CulturalRouteDto[]>(`${getAdminApiBase()}/admin/routes`);
+      return request<CulturalRouteDto[]>(`${getAdminApiBase()}/routes`);
     },
     create(payload: Record<string, unknown>) {
       return request<{ success: boolean; route: CulturalRouteDto; error?: string }>(
-        `${getAdminApiBase()}/admin/routes`,
+        `${getAdminApiBase()}/routes`,
         {
           method: 'POST',
           body: JSON.stringify(payload),
@@ -586,7 +586,7 @@ export const api = {
     },
     update(id: number, payload: Record<string, unknown>) {
       return request<{ success: boolean; route: CulturalRouteDto; error?: string }>(
-        `${getAdminApiBase()}/admin/routes/${id}`,
+        `${getAdminApiBase()}/routes/${id}`,
         {
           method: 'PUT',
           body: JSON.stringify(payload),
@@ -595,7 +595,7 @@ export const api = {
     },
     remove(id: number) {
       return request<{ success: boolean; error?: string }>(
-        `${getAdminApiBase()}/admin/routes/${id}`,
+        `${getAdminApiBase()}/routes/${id}`,
         { method: 'DELETE' },
       );
     },

@@ -1,9 +1,13 @@
 // Client-side resolver for obfuscated admin UI path & privileged API prefix.
 //
+// URL shape:
+//   UI:  /<24-hex-token>/users, /<24-hex-token>/afisha, /<24-hex-token>/routes, ...
+//   API: /api/<20-hex-token>/users, /api/<20-hex-token>/afisha, ...
+//
 // In production, Fastify injects <meta name="admin-path"> and <meta name="admin-api">
-// ONLY into HTML served at the valid secret URL `/admin/<uiToken>`.
-// In Vite dev mode, the SPA verifies the token segment via GET /api/admin-gate/:token
-// (rate-limited, constant-time on the server) without ever hardcoding secrets in JS.
+// ONLY into HTML served at the valid secret URL `/<uiToken>`.
+// In Vite dev mode, the SPA verifies the 24-hex token segment via GET /api/admin-gate/:token
+// without ever hardcoding secrets in the bundle.
 
 export interface AdminConfig {
   path: string;
@@ -11,7 +15,7 @@ export interface AdminConfig {
   apiPrefix: string;
 }
 
-const TOKEN_PATH_RE = /^\/admin\/([a-f0-9]{16,64})(?:\/|$)/i;
+const TOKEN_PATH_RE = /^\/([a-f0-9]{24})(?:\/|$)/i;
 
 function readInitialMetaConfig(): AdminConfig | null {
   if (typeof document === 'undefined') return null;

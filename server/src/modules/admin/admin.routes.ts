@@ -15,8 +15,8 @@ export async function adminRoutes(
   const { requireAdmin } = opts.roles;
   const { prisma, tokens } = opts;
 
-  // GET /api/admin/stats — dashboard numbers for the admin UI.
-  app.get('/admin/stats', { preHandler: requireAdmin }, async (req) => {
+  // GET /<apiPrefix>/stats — dashboard numbers for the admin UI.
+  app.get('/stats', { preHandler: requireAdmin }, async (req) => {
     const [placesTotal, placesPending, placesApproved, placesRejected, usersTotal, admins, moderators, activeSessions, mySessions, recentPending] =
       await Promise.all([
         prisma.userPlace.count(),
@@ -51,15 +51,15 @@ export async function adminRoutes(
     };
   });
 
-  // POST /api/admin/users/:id/revoke-sessions — kill all sessions of a user.
-  app.post<IdParams>('/admin/users/:id/revoke-sessions', { preHandler: requireAdmin }, async (req, reply) => {
+  // POST /<apiPrefix>/users/:id/revoke-sessions — kill all sessions of a user.
+  app.post<IdParams>('/users/:id/revoke-sessions', { preHandler: requireAdmin }, async (req, reply) => {
     const id = parseInt(req.params.id, 10);
     const revoked = await tokens.revokeAllForUser(id);
     return reply.send({ success: true, revoked });
   });
 
-  // GET /api/admin/users — paginated, searchable user list
-  app.get('/admin/users', { preHandler: requireAdmin }, async (req) => {
+  // GET /<apiPrefix>/users — paginated, searchable user list
+  app.get('/users', { preHandler: requireAdmin }, async (req) => {
     const parsed = listUsersSchema.safeParse(req.query);
     if (!parsed.success) {
       return { data: [], total: 0 };
@@ -104,8 +104,8 @@ export async function adminRoutes(
     };
   });
 
-  // GET /api/admin/users/:id — single user details for react-admin Edit view
-  app.get<IdParams>('/admin/users/:id', { preHandler: requireAdmin }, async (req, reply) => {
+  // GET /<apiPrefix>/users/:id — single user details for react-admin Edit view
+  app.get<IdParams>('/users/:id', { preHandler: requireAdmin }, async (req, reply) => {
     const id = parseInt(req.params.id, 10);
     if (!Number.isSafeInteger(id) || id <= 0) {
       return reply.status(400).send({ error: 'Некорректный ID пользователя' });
@@ -126,8 +126,8 @@ export async function adminRoutes(
     };
   });
 
-  // PUT /api/admin/users/:id/role — change role only
-  app.put<IdParams>('/admin/users/:id/role', { preHandler: requireAdmin }, async (req, reply: FastifyReply) => {
+  // PUT /<apiPrefix>/users/:id/role — change role only
+  app.put<IdParams>('/users/:id/role', { preHandler: requireAdmin }, async (req, reply: FastifyReply) => {
     const parsed = roleSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.status(400).send({ error: 'Недопустимая роль' });
@@ -141,8 +141,8 @@ export async function adminRoutes(
     return reply.send({ success: true });
   });
 
-  // PUT /api/admin/users/:id — full edit (name, email, role)
-  app.put<IdParams>('/admin/users/:id', { preHandler: requireAdmin }, async (req, reply: FastifyReply) => {
+  // PUT /<apiPrefix>/users/:id — full edit (name, email, role)
+  app.put<IdParams>('/users/:id', { preHandler: requireAdmin }, async (req, reply: FastifyReply) => {
     const parsed = updateUserSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Некорректные данные' });

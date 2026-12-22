@@ -389,7 +389,7 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
       }
 
       notify(isEdit ? 'Маршрут обновлён' : 'Маршрут создан', { type: 'success' });
-      redirect('list', 'admin/routes');
+      redirect('list', 'routes');
     } catch (e) {
       const msg = (e as Error).message || 'Ошибка сохранения';
       setError(msg);
@@ -412,7 +412,7 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
         return;
       }
       notify('Маршрут удалён', { type: 'success' });
-      redirect('list', 'admin/routes');
+      redirect('list', 'routes');
     } finally {
       setDeleting(false);
     }
@@ -851,7 +851,7 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
 
           <button
             type="button"
-            onClick={() => redirect('list', 'admin/routes')}
+            onClick={() => redirect('list', 'routes')}
             style={{
               padding: '10px 16px',
               background: '#fff',

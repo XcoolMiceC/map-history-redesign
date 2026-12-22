@@ -197,13 +197,13 @@ export async function contentAdminRoutes(
   // ---------- admin / moderator ----------
 
   // Afisha CRUD
-  app.get('/admin/afisha', { preHandler: requireModerator }, async () => {
+  app.get('/afisha', { preHandler: requireModerator }, async () => {
     const events = await service.listAfisha();
     return events.map(formatAfisha);
   });
 
   app.get<{ Params: { id: string } }>(
-    '/admin/afisha/:id',
+    '/afisha/:id',
     { preHandler: requireModerator },
     async (req, reply) => {
       const id = parseAfishaId(req.params.id);
@@ -214,7 +214,7 @@ export async function contentAdminRoutes(
     },
   );
 
-  app.post('/admin/afisha', { preHandler: requireModerator }, async (req, reply) => {
+  app.post('/afisha', { preHandler: requireModerator }, async (req, reply) => {
     const parsed = afishaCreateSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply
@@ -246,7 +246,7 @@ export async function contentAdminRoutes(
   });
 
   app.put<{ Params: { id: string } }>(
-    '/admin/afisha/:id',
+    '/afisha/:id',
     { preHandler: requireModerator },
     async (req, reply) => {
       const id = parseAfishaId(req.params.id);
@@ -285,7 +285,7 @@ export async function contentAdminRoutes(
   );
 
   app.delete<{ Params: { id: string } }>(
-    '/admin/afisha/:id',
+    '/afisha/:id',
     { preHandler: requireAdmin },
     async (req, reply) => {
       const id = parseAfishaId(req.params.id);
@@ -303,13 +303,13 @@ export async function contentAdminRoutes(
   );
 
   // Routes CRUD
-  app.get('/admin/routes', { preHandler: requireModerator }, async () => {
+  app.get('/routes', { preHandler: requireModerator }, async () => {
     const routes = await service.listRoutesAdmin();
     return routes.map(formatRoute);
   });
 
   app.get<{ Params: { id: string } }>(
-    '/admin/routes/:id',
+    '/routes/:id',
     { preHandler: requireModerator },
     async (req, reply) => {
       const route = await resolveRouteRecord(req.params.id);
@@ -318,7 +318,7 @@ export async function contentAdminRoutes(
     },
   );
 
-  app.post('/admin/routes', { preHandler: requireModerator }, async (req, reply) => {
+  app.post('/routes', { preHandler: requireModerator }, async (req, reply) => {
     const parsed = routeCreateSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply
@@ -354,7 +354,7 @@ export async function contentAdminRoutes(
   });
 
   app.put<{ Params: { id: string } }>(
-    '/admin/routes/:id',
+    '/routes/:id',
     { preHandler: requireModerator },
     async (req, reply) => {
       const existing = await resolveRouteRecord(req.params.id);
@@ -398,7 +398,7 @@ export async function contentAdminRoutes(
   );
 
   app.delete<{ Params: { id: string } }>(
-    '/admin/routes/:id',
+    '/routes/:id',
     { preHandler: requireAdmin },
     async (req, reply) => {
       const existing = await resolveRouteRecord(req.params.id);

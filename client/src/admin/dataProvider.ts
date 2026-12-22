@@ -230,13 +230,17 @@ function placeId(id: string | number): string {
   return s.startsWith('user-') ? s : `user-${s}`;
 }
 
+function isPlaceResource(resource: string): boolean {
+  return resource === 'places' || resource === 'queue';
+}
+
 function serverIdFor(resource: string, id: string | number, data?: AnyRec): string {
-  if (resource.startsWith('moderator/')) return placeId(id);
-  if (resource === 'admin/afisha') {
+  if (isPlaceResource(resource)) return placeId(id);
+  if (resource === 'afisha') {
     if (data?.dbId) return String(data.dbId);
     return String(id).replace(/^evt-/, '');
   }
-  if (resource === 'admin/routes') {
+  if (resource === 'routes') {
     if (data?.dbId) return String(data.dbId);
     return String(id);
   }
@@ -267,10 +271,10 @@ const impl = {
 
     // Admin-managed content resources (afisha events, cultural routes)
     // return flat arrays from the server; filter, sort, and page client-side.
-    if (resource === 'admin/afisha' || resource === 'admin/routes') {
+    if (resource === 'afisha' || resource === 'routes') {
       const { json } = await adminHttpClient(`${getAdminApiBase()}/${resource}`);
       let all = ((Array.isArray(json) ? json : []) as AnyRec[]).map(
-        resource === 'admin/afisha' ? normalizeAfisha : normalizeRoute,
+        resource === 'afisha' ? normalizeAfisha : normalizeRoute,
       );
 
       const q = String(filter.search || filter.title || '').trim().toLowerCase();
@@ -295,8 +299,8 @@ const impl = {
       return { data: all.slice(start, start + perPage) as Rec[], total: all.length };
     }
 
-    if (resource === 'moderator/queue') {
-      const { json } = await adminHttpClient(`${getAdminApiBase()}/moderator/queue`);
+    if (resource === 'queue') {
+      const { json } = await adminHttpClient(`${getAdminApiBase()}/queue`);
       const all = ((Array.isArray(json) ? json : []) as AnyRec[]).map(
         normalizePlace as (r: AnyRec) => Rec,
       );
@@ -311,20 +315,20 @@ const impl = {
 
     const { json } = await adminHttpClient(`${getAdminApiBase()}/${resource}?${query.toString()}`);
     const rows: AnyRec[] = Array.isArray(json) ? json : json.data || [];
-    const data = (resource.startsWith('moderator/') ? rows.map(normalizePlace) : rows) as Rec[];
+    const data = (isPlaceResource(resource) ? rows.map(normalizePlace) : rows) as Rec[];
     return { data, total: json.total ?? data.length };
   },
 
   getOne: async (resource: string, params: GetOneP) => {
     const id = serverIdFor(resource, params.id);
     const { json } = await adminHttpClient(`${getAdminApiBase()}/${resource}/${id}`);
-    if (resource === 'admin/afisha') {
+    if (resource === 'afisha') {
       return { data: normalizeAfisha(json as AnyRec) as Rec };
     }
-    if (resource === 'admin/routes') {
+    if (resource === 'routes') {
       return { data: normalizeRoute(json as AnyRec) as Rec };
     }
-    return { data: (resource.startsWith('moderator/') ? normalizePlace(json) : json) as Rec };
+    return { data: (isPlaceResource(resource) ? normalizePlace(json) : json) as Rec };
   },
 
   getMany: async (resource: string, params: GetManyP) => {
@@ -338,9 +342,9 @@ const impl = {
   update: async (resource: string, params: UpdateP) => {
     const id = serverIdFor(resource, params.id, params.data as AnyRec);
     const body =
-      resource.startsWith('moderator/')
+      isPlaceResource(resource)
         ? toPlacePayload(params.data)
-        : resource === 'admin/afisha'
+        : resource === 'afisha'
           ? toAfishaPayload(params.data)
           : params.data;
 
@@ -349,9 +353,9 @@ const impl = {
       body: JSON.stringify(body),
     });
     const record = (json.event || json.route || json.place || json.data || json) as AnyRec;
-    if (resource === 'admin/afisha') return { data: normalizeAfisha(record) as Rec };
-    if (resource === 'admin/routes') return { data: normalizeRoute(record) as Rec };
-    return { data: (resource.startsWith('moderator/') ? normalizePlace(record) : record) as Rec };
+    if (resource === 'afisha') return { data: normalizeAfisha(record) as Rec };
+    if (resource === 'routes') return { data: normalizeRoute(record) as Rec };
+    return { data: (isPlaceResource(resource) ? normalizePlace(record) : record) as Rec };
   },
 
   updateMany: async (resource: string, params: UpdateManyP) => {
@@ -359,9 +363,9 @@ const impl = {
       params.ids.map((id: string | number) => {
         const sid = serverIdFor(resource, id);
         const body =
-          resource.startsWith('moderator/')
+          isPlaceResource(resource)
             ? toPlacePayload(params.data)
-            : resource === 'admin/afisha'
+            : resource === 'afisha'
               ? toAfishaPayload(params.data)
               : params.data;
         return adminHttpClient(`${getAdminApiBase()}/${resource}/${sid}`, {
@@ -369,9 +373,9 @@ const impl = {
           body: JSON.stringify(body),
         }).then(({ json }) => {
           const rec = (json.event || json.route || json.place || json.data || json) as AnyRec;
-          if (resource === 'admin/afisha') return normalizeAfisha(rec) as Rec;
-          if (resource === 'admin/routes') return normalizeRoute(rec) as Rec;
-          return (resource.startsWith('moderator/') ? normalizePlace(rec) : rec) as Rec;
+          if (resource === 'afisha') return normalizeAfisha(rec) as Rec;
+          if (resource === 'routes') return normalizeRoute(rec) as Rec;
+          return (isPlaceResource(resource) ? normalizePlace(rec) : rec) as Rec;
         });
       }),
     );
@@ -380,9 +384,9 @@ const impl = {
 
   create: async (resource: string, params: CreateP) => {
     const body =
-      resource === 'admin/afisha'
+      resource === 'afisha'
         ? toAfishaPayload(params.data)
-        : resource.startsWith('moderator/')
+        : isPlaceResource(resource)
           ? toPlacePayload(params.data)
           : params.data;
 
@@ -391,8 +395,8 @@ const impl = {
       body: JSON.stringify(body),
     });
     const record = (json.event || json.route || json.place || json.data || json) as AnyRec;
-    if (resource === 'admin/afisha') return { data: normalizeAfisha(record) as Rec };
-    if (resource === 'admin/routes') return { data: normalizeRoute(record) as Rec };
+    if (resource === 'afisha') return { data: normalizeAfisha(record) as Rec };
+    if (resource === 'routes') return { data: normalizeRoute(record) as Rec };
     return { data: record as Rec };
   },
 

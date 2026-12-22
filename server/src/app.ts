@@ -15,6 +15,7 @@ import {
   deriveAdminPath,
   isAdminUrlPath,
   isValidAdminToken,
+  looksLikeObfuscatedAdminPath,
   type AdminPath,
 } from './security/adminPath.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
@@ -185,8 +186,9 @@ export async function buildApp(env: Env) {
     });
 
     // SPA fallback:
-    // - /admin or /admin/<wrong-token> -> strict 404 (never reveals or redirects to real path)
-    // - /admin/<valid-token>/* -> serves adminIndexHtml with injected admin meta tags
+    // - /admin or /admin/* -> strict 404 (never reveals or redirects to real path)
+    // - /<valid-token>/* -> serves adminIndexHtml with injected admin meta tags
+    // - /<wrong-24-hex-token>/* -> strict 404
     // - All other non-file routes -> serves clean publicIndexHtml
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api') || req.url.startsWith('/uploads')) {
@@ -201,11 +203,16 @@ export async function buildApp(env: Env) {
       }
 
       if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-        if (!isAdminUrlPath(pathname, adminPath)) {
-          return reply.status(404).send({ error: 'Not found' });
-        }
+        return reply.status(404).send({ error: 'Not found' });
+      }
+
+      if (isAdminUrlPath(pathname, adminPath)) {
         reply.type('text/html; charset=utf-8');
         return reply.send(adminIndexHtml);
+      }
+
+      if (looksLikeObfuscatedAdminPath(pathname)) {
+        return reply.status(404).send({ error: 'Not found' });
       }
 
       reply.type('text/html; charset=utf-8');

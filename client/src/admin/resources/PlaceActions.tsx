@@ -35,7 +35,7 @@ export const ModerationButtons = ({ redirectToList = false }: { redirectToList?:
   const done = (message: string) => {
     notify(message, { type: 'success' });
     if (redirectToList) {
-      redirect('list', 'moderator/queue');
+      redirect('list', 'queue');
     } else {
       refresh();
     }
@@ -45,7 +45,7 @@ export const ModerationButtons = ({ redirectToList = false }: { redirectToList?:
     e?.stopPropagation();
     setBusy(true);
     try {
-      await adminHttpClient(`${getAdminApiBase()}/moderator/queue/${record.id}/approve`, {
+      await adminHttpClient(`${getAdminApiBase()}/queue/${record.id}/approve`, {
         method: 'POST',
       });
       done('Метка одобрена и опубликована на карте');
@@ -60,7 +60,7 @@ export const ModerationButtons = ({ redirectToList = false }: { redirectToList?:
     if (!reason.trim()) return;
     setBusy(true);
     try {
-      await adminHttpClient(`${getAdminApiBase()}/moderator/queue/${record.id}/reject`, {
+      await adminHttpClient(`${getAdminApiBase()}/queue/${record.id}/reject`, {
         method: 'POST',
         body: JSON.stringify({ reason: reason.trim() }),
       });
@@ -139,7 +139,7 @@ export const PlaceShowActions = () => {
       <Button
         variant="outlined"
         size="small"
-        onClick={() => redirect('list', resource || 'moderator/queue')}
+        onClick={() => redirect('list', resource || 'queue')}
         sx={{ ml: 'auto' }}
       >
         К списку

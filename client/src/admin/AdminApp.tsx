@@ -25,11 +25,11 @@ const baseRa = (baseRussianMessages as unknown as { ra?: Record<string, Record<s
 const russianMessages = {
   ...baseRussianMessages,
   resources: {
-    'moderator/queue': { name: 'Очередь на проверку |||| Очередь на проверку' },
-    'moderator/places': { name: 'Метка |||| Метки' },
-    'admin/users': { name: 'Пользователь |||| Пользователи' },
-    'admin/afisha': { name: 'Событие |||| Афиша' },
-    'admin/routes': { name: 'Маршрут |||| Маршруты' },
+    queue: { name: 'Очередь на проверку |||| Очередь на проверку' },
+    places: { name: 'Метка |||| Метки' },
+    users: { name: 'Пользователь |||| Пользователи' },
+    afisha: { name: 'Событие |||| Афиша' },
+    routes: { name: 'Маршрут |||| Маршруты' },
   },
   ra: {
     ...baseRa,
@@ -204,14 +204,14 @@ export function AdminApp({ basename = '/admin' }: { basename?: string }) {
       title="Админка — Культурный Челябинск"
     >
       <Resource
-        name="moderator/queue"
+        name="queue"
         list={QueueList}
         show={QueueShow}
         icon={QueueIcon}
         options={{ label: 'Очередь на проверку' }}
       />
       <Resource
-        name="moderator/places"
+        name="places"
         list={PlaceList}
         edit={PlaceEdit}
         show={PlaceShow}
@@ -219,14 +219,14 @@ export function AdminApp({ basename = '/admin' }: { basename?: string }) {
         options={{ label: 'Метки' }}
       />
       <Resource
-        name="admin/users"
+        name="users"
         list={UserList}
         edit={UserEdit}
         icon={UsersIcon}
         options={{ label: 'Пользователи' }}
       />
       <Resource
-        name="admin/afisha"
+        name="afisha"
         list={AfishaList}
         create={AfishaCreate}
         edit={AfishaEdit}
@@ -234,7 +234,7 @@ export function AdminApp({ basename = '/admin' }: { basename?: string }) {
         options={{ label: 'Афиша' }}
       />
       <Resource
-        name="admin/routes"
+        name="routes"
         list={RouteList}
         create={RouteCreate}
         edit={RouteEdit}
