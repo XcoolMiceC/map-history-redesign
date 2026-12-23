@@ -32,11 +32,13 @@ jobs:
         working-directory: client
         run: npm ci
 
-      - name: Build static client & admin for GitHub Pages
+      - name: Build production client & admin with Supabase backend
         working-directory: client
         env:
           VITE_BASE_PATH: "/${{ github.event.repository.name }}/"
-          VITE_STATIC_DEMO: "true"
+          VITE_HASH_ROUTER: "true"
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
         run: |
           npm run build
           cp dist/index.html dist/404.html

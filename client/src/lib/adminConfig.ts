@@ -8,6 +8,8 @@
 // via GET /api/admin-gate/:token (constant-time, rate-limited) without hardcoding
 // any secret in the frontend bundle.
 
+import { edgeGatewayUrl, IS_SUPABASE_MODE, SUPABASE_ANON_KEY, supabase } from './supabaseClient';
+
 export interface AdminConfig {
   path: string;
   token: string;
@@ -72,6 +74,20 @@ export async function verifyAdminEntry(pathname: string): Promise<AdminConfig | 
     return activeConfig;
   }
 
+  if (IS_SUPABASE_MODE) {
+    try {
+      const res = await fetch(edgeGatewayUrl(`/gate/${encodeURIComponent(candidateToken)}`), {
+        headers: { apikey: SUPABASE_ANON_KEY, Accept: 'application/json' },
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { ok?: boolean; path?: string };
+      if (!data.ok || !data.path) return null;
+      return setAdminConfig({ path: data.path, apiPrefix: '/api' });
+    } catch {
+      return null;
+    }
+  }
+
   try {
     const res = await fetch(withApiBase(`/api/admin-gate/${encodeURIComponent(candidateToken)}`), {
       credentials: 'include',
@@ -85,9 +101,30 @@ export async function verifyAdminEntry(pathname: string): Promise<AdminConfig | 
   }
 }
 
-const IS_STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === 'true';
+const IS_STATIC_DEMO = !IS_SUPABASE_MODE && import.meta.env.VITE_STATIC_DEMO === 'true';
 
 export async function fetchStaffAdminEntry(): Promise<AdminConfig | null> {
+  if (IS_SUPABASE_MODE) {
+    if (activeConfig) return activeConfig;
+    try {
+      const { data: sessionData } = (await supabase?.auth.getSession()) ?? { data: { session: null } };
+      const jwt = sessionData.session?.access_token;
+      if (!jwt) return null;
+      const res = await fetch(edgeGatewayUrl('/entry'), {
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${jwt}`,
+          Accept: 'application/json',
+        },
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { path?: string };
+      if (!data.path) return null;
+      return setAdminConfig({ path: data.path, apiPrefix: '/api' });
+    } catch {
+      return null;
+    }
+  }
   if (IS_STATIC_DEMO) {
     activeConfig = { path: '/admin', token: 'admin', apiPrefix: '/api' };
     return activeConfig;

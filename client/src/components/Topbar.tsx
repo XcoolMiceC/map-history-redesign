@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '@/context';
-import { api, IS_STATIC_DEMO } from '@/api';
+import { api, IS_HASH_ROUTED } from '@/api';
 import { showToast } from '@/utils';
 import { prefetchMapPage } from '@/lib/prefetch';
 import { fetchStaffAdminEntry } from '@/lib/adminConfig';
@@ -222,11 +222,11 @@ export const Topbar = memo(function Topbar() {
                     </button>
                     {isStaff && staffAdminPath && (
                       <a
-                        href={IS_STATIC_DEMO ? `#${staffAdminPath}` : staffAdminPath}
+                        href={IS_HASH_ROUTED ? `#${staffAdminPath}` : staffAdminPath}
                         className="dropdown-item"
                         onClick={(e) => {
                           setUserMenuOpen(false);
-                          if (IS_STATIC_DEMO) {
+                          if (IS_HASH_ROUTED) {
                             e.preventDefault();
                             navigate(staffAdminPath);
                           }
@@ -321,11 +321,11 @@ export const Topbar = memo(function Topbar() {
 
           {isStaff && staffAdminPath && (
             <a
-              href={IS_STATIC_DEMO ? `#${staffAdminPath}` : staffAdminPath}
+              href={IS_HASH_ROUTED ? `#${staffAdminPath}` : staffAdminPath}
               className="mobile-nav-link"
               onClick={(e) => {
                 setMobileMenuOpen(false);
-                if (IS_STATIC_DEMO) {
+                if (IS_HASH_ROUTED) {
                   e.preventDefault();
                   navigate(staffAdminPath);
                 }

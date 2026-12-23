@@ -9,11 +9,14 @@ import {
   type AdminConfig,
 } from './lib/adminConfig';
 
+import { IS_SUPABASE_MODE } from './lib/supabaseClient';
+
 const AdminApp = lazy(() =>
   import('./admin/AdminApp').then((m) => ({ default: m.AdminApp })),
 );
 
-const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true';
+const isStaticDemo = !IS_SUPABASE_MODE && import.meta.env.VITE_STATIC_DEMO === 'true';
+const useHashRouter = isStaticDemo || import.meta.env.VITE_HASH_ROUTER === 'true';
 
 function NeutralNotFound() {
   return (
@@ -151,8 +154,9 @@ function StaticDemoRouter() {
 }
 
 // On GitHub Pages (HashRouter + 404.html fallback), gracefully convert direct
-// non-hash URLs like /map-history/admin or /map-history/map into #/admin or #/map.
-if (isStaticDemo && typeof window !== 'undefined' && !window.location.hash) {
+// non-hash URLs like /map-history-redesign/<token> or /map-history-redesign/map
+// into #/<token> or #/map.
+if (useHashRouter && typeof window !== 'undefined' && !window.location.hash) {
   const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
   const currentPath = window.location.pathname;
   if (currentPath.startsWith(base) && currentPath.length > base.length) {
@@ -168,6 +172,14 @@ function Shell() {
     return (
       <HashRouter>
         <StaticDemoRouter />
+      </HashRouter>
+    );
+  }
+
+  if (useHashRouter) {
+    return (
+      <HashRouter>
+        <RootRouter />
       </HashRouter>
     );
   }

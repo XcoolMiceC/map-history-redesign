@@ -1,9 +1,15 @@
 import type { FavoriteRow, Place, Route, User } from './types';
 import { getAdminApiBase } from './lib/adminConfig';
 import { staticApi } from './lib/staticBackend';
+import { IS_SUPABASE_MODE } from './lib/supabaseClient';
+import { supabaseApi } from './lib/supabaseBackend';
+
+export { IS_SUPABASE_MODE };
 
 const BASE = import.meta.env.BASE_URL || '/';
-export const IS_STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === 'true';
+export const IS_STATIC_DEMO = !IS_SUPABASE_MODE && import.meta.env.VITE_STATIC_DEMO === 'true';
+export const IS_HASH_ROUTED =
+  IS_STATIC_DEMO || import.meta.env.VITE_HASH_ROUTER === 'true';
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
 export function apiUrl(path: string): string {
@@ -215,7 +221,7 @@ export interface AdminStats {
 let refreshInFlight: Promise<boolean> | null = null;
 
 export async function refreshAuthSession(): Promise<boolean> {
-  if (IS_STATIC_DEMO) return false;
+  if (IS_SUPABASE_MODE || IS_STATIC_DEMO) return false;
   if (refreshInFlight) return refreshInFlight;
 
   refreshInFlight = (async () => {
@@ -355,6 +361,7 @@ export interface CulturalRouteDto {
 export const api = {
   auth: {
     login(email: string, password: string) {
+      if (IS_SUPABASE_MODE) return supabaseApi.auth.login(email, password);
       if (IS_STATIC_DEMO) return staticApi.auth.login(email, password);
       return request<AuthResponse>(
         '/api/auth/login',
@@ -366,6 +373,7 @@ export const api = {
       );
     },
     register(name: string, email: string, password: string) {
+      if (IS_SUPABASE_MODE) return supabaseApi.auth.register(name, email, password);
       if (IS_STATIC_DEMO) return staticApi.auth.register(name, email, password);
       return request<AuthResponse>(
         '/api/auth/register',
@@ -377,24 +385,28 @@ export const api = {
       );
     },
     refresh() {
-      if (IS_STATIC_DEMO) {
+      if (IS_SUPABASE_MODE || IS_STATIC_DEMO) {
         return Promise.resolve({ ok: false, status: 503, data: {} as AuthResponse });
       }
       return rawFetch<AuthResponse>('/api/auth/refresh', { method: 'POST' });
     },
     logout() {
+      if (IS_SUPABASE_MODE) return supabaseApi.auth.logout();
       if (IS_STATIC_DEMO) return staticApi.auth.logout();
       return request<{ success: boolean }>('/api/auth/logout', { method: 'POST' }, false);
     },
     logoutAll() {
+      if (IS_SUPABASE_MODE) return supabaseApi.auth.logoutAll();
       if (IS_STATIC_DEMO) return staticApi.auth.logout();
       return request<{ success: boolean }>('/api/auth/logout-all', { method: 'POST' });
     },
     me() {
+      if (IS_SUPABASE_MODE) return supabaseApi.auth.me();
       if (IS_STATIC_DEMO) return staticApi.auth.me();
       return request<{ user: User; session?: AuthSessionInfo }>('/api/auth/me', undefined, false);
     },
     sessions() {
+      if (IS_SUPABASE_MODE) return supabaseApi.auth.sessions();
       if (IS_STATIC_DEMO) return staticApi.auth.sessions();
       return request<{ sessions: ActiveSessionRow[] }>('/api/auth/sessions');
     },
@@ -402,10 +414,12 @@ export const api = {
 
   admin: {
     stats() {
+      if (IS_SUPABASE_MODE) return supabaseApi.admin.stats();
       if (IS_STATIC_DEMO) return staticApi.admin.stats();
       return request<AdminStats>(`${getAdminApiBase()}/stats`);
     },
     revokeUserSessions(userId: number | string) {
+      if (IS_SUPABASE_MODE) return supabaseApi.admin.revokeUserSessions(userId);
       if (IS_STATIC_DEMO) return staticApi.admin.revokeUserSessions(userId);
       return request<{ success: boolean; revoked: number }>(
         `${getAdminApiBase()}/users/${userId}/revoke-sessions`,
@@ -416,6 +430,7 @@ export const api = {
 
   places: {
     async getAll(category: string | null, search: string | null) {
+      if (IS_SUPABASE_MODE) return supabaseApi.places.getAll(category, search);
       if (IS_STATIC_DEMO) return staticApi.places.getAll(category, search);
       const params = new URLSearchParams();
       if (category) params.append('category', category);
@@ -428,6 +443,7 @@ export const api = {
       return res;
     },
     async getById(id: string) {
+      if (IS_SUPABASE_MODE) return supabaseApi.places.getById(id);
       if (IS_STATIC_DEMO) return staticApi.places.getById(id);
       const res = await request<Place>(`/api/places/${id}`);
       if (!res.ok) {
@@ -437,6 +453,7 @@ export const api = {
       return res;
     },
     create(placeData: PlacePayload) {
+      if (IS_SUPABASE_MODE) return supabaseApi.places.create(placeData);
       if (IS_STATIC_DEMO) return staticApi.places.create(placeData);
       return request<{ success: boolean; place: Place }>('/api/user-places', {
         method: 'POST',
@@ -444,6 +461,7 @@ export const api = {
       });
     },
     update(id: string, placeData: PlacePayload) {
+      if (IS_SUPABASE_MODE) return supabaseApi.places.update(id, placeData);
       if (IS_STATIC_DEMO) return staticApi.places.update(id, placeData);
       return request<{ success: boolean; place: Place }>(`/api/user-places/${id}`, {
         method: 'PUT',
@@ -451,12 +469,14 @@ export const api = {
       });
     },
     delete(id: string) {
+      if (IS_SUPABASE_MODE) return supabaseApi.places.delete(id);
       if (IS_STATIC_DEMO) return staticApi.places.delete(id);
       return request<{ success: boolean }>(`/api/user-places/${id}`, {
         method: 'DELETE',
       });
     },
     getMy() {
+      if (IS_SUPABASE_MODE) return supabaseApi.places.getMy();
       if (IS_STATIC_DEMO) return staticApi.places.getMy();
       return request<Place[]>('/api/user-places/my');
     },
@@ -464,10 +484,12 @@ export const api = {
 
   favorites: {
     getAll() {
+      if (IS_SUPABASE_MODE) return supabaseApi.favorites.getAll();
       if (IS_STATIC_DEMO) return staticApi.favorites.getAll();
       return request<FavoriteRow[]>('/api/favorites');
     },
     add(placeId: string, placeType = 'system') {
+      if (IS_SUPABASE_MODE) return supabaseApi.favorites.add(placeId, placeType);
       if (IS_STATIC_DEMO) return staticApi.favorites.add(placeId, placeType);
       return request<{ success: boolean }>('/api/favorites', {
         method: 'POST',
@@ -475,6 +497,7 @@ export const api = {
       });
     },
     remove(placeId: string, placeType = 'system') {
+      if (IS_SUPABASE_MODE) return supabaseApi.favorites.remove(placeId);
       if (IS_STATIC_DEMO) return staticApi.favorites.remove(placeId);
       return request<{ success: boolean }>(
         `/api/favorites/${placeId}?placeType=${placeType}`,
@@ -485,12 +508,14 @@ export const api = {
 
   routes: {
     async getAll() {
+      if (IS_SUPABASE_MODE) return supabaseApi.routes.getAll();
       if (IS_STATIC_DEMO) return staticApi.routes.getAll();
       const res = await request<Route[]>('/api/routes');
       if (!res.ok) return { ok: true, status: 200, data: STATIC_ROUTES };
       return res;
     },
     async getById(id: string) {
+      if (IS_SUPABASE_MODE) return supabaseApi.routes.getById(id);
       if (IS_STATIC_DEMO) return staticApi.routes.getById(id);
       const res = await request<Route>(`/api/routes/${id}`);
       if (!res.ok) {
@@ -502,6 +527,7 @@ export const api = {
   },
 
   upload(dataUrl: string) {
+    if (IS_SUPABASE_MODE) return supabaseApi.upload(dataUrl);
     if (IS_STATIC_DEMO) return staticApi.upload(dataUrl);
     return request<{ success: boolean; url: string }>('/api/upload', {
       method: 'POST',
@@ -511,14 +537,17 @@ export const api = {
 
   afisha: {
     list() {
+      if (IS_SUPABASE_MODE) return supabaseApi.afisha.list();
       if (IS_STATIC_DEMO) return staticApi.afisha.list();
       return request<AfishaEventDto[]>('/api/afisha');
     },
     adminList() {
+      if (IS_SUPABASE_MODE) return supabaseApi.afisha.adminList();
       if (IS_STATIC_DEMO) return staticApi.afisha.adminList();
       return request<AfishaEventDto[]>(`${getAdminApiBase()}/afisha`);
     },
     create(payload: Record<string, unknown>) {
+      if (IS_SUPABASE_MODE) return supabaseApi.afisha.create(payload);
       if (IS_STATIC_DEMO) return staticApi.afisha.create(payload);
       return request<{ success: boolean; event: AfishaEventDto; error?: string }>(
         `${getAdminApiBase()}/afisha`,
@@ -529,6 +558,7 @@ export const api = {
       );
     },
     update(id: number, payload: Record<string, unknown>) {
+      if (IS_SUPABASE_MODE) return supabaseApi.afisha.update(id, payload);
       if (IS_STATIC_DEMO) return staticApi.afisha.update(id, payload);
       return request<{ success: boolean; event: AfishaEventDto; error?: string }>(
         `${getAdminApiBase()}/afisha/${id}`,
@@ -539,6 +569,7 @@ export const api = {
       );
     },
     remove(id: number) {
+      if (IS_SUPABASE_MODE) return supabaseApi.afisha.remove(id);
       if (IS_STATIC_DEMO) return staticApi.afisha.remove(id);
       return request<{ success: boolean; error?: string }>(
         `${getAdminApiBase()}/afisha/${id}`,
@@ -549,18 +580,22 @@ export const api = {
 
   culturalRoutes: {
     list() {
+      if (IS_SUPABASE_MODE) return supabaseApi.culturalRoutes.list();
       if (IS_STATIC_DEMO) return staticApi.culturalRoutes.list();
       return request<CulturalRouteDto[]>('/api/routes');
     },
     getById(id: string) {
+      if (IS_SUPABASE_MODE) return supabaseApi.culturalRoutes.getById(id);
       if (IS_STATIC_DEMO) return staticApi.culturalRoutes.getById(id);
       return request<CulturalRouteDto>(`/api/routes/${id}`);
     },
     adminList() {
+      if (IS_SUPABASE_MODE) return supabaseApi.culturalRoutes.adminList();
       if (IS_STATIC_DEMO) return staticApi.culturalRoutes.adminList();
       return request<CulturalRouteDto[]>(`${getAdminApiBase()}/routes`);
     },
     create(payload: Record<string, unknown>) {
+      if (IS_SUPABASE_MODE) return supabaseApi.culturalRoutes.create(payload);
       if (IS_STATIC_DEMO) return staticApi.culturalRoutes.create(payload);
       return request<{ success: boolean; route: CulturalRouteDto; error?: string }>(
         `${getAdminApiBase()}/routes`,
@@ -571,6 +606,7 @@ export const api = {
       );
     },
     update(id: number, payload: Record<string, unknown>) {
+      if (IS_SUPABASE_MODE) return supabaseApi.culturalRoutes.update(id, payload);
       if (IS_STATIC_DEMO) return staticApi.culturalRoutes.update(id, payload);
       return request<{ success: boolean; route: CulturalRouteDto; error?: string }>(
         `${getAdminApiBase()}/routes/${id}`,
@@ -581,6 +617,7 @@ export const api = {
       );
     },
     remove(id: number) {
+      if (IS_SUPABASE_MODE) return supabaseApi.culturalRoutes.remove(id);
       if (IS_STATIC_DEMO) return staticApi.culturalRoutes.remove(id);
       return request<{ success: boolean; error?: string }>(
         `${getAdminApiBase()}/routes/${id}`,

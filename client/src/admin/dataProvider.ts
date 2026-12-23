@@ -1,8 +1,16 @@
 import type { DataProvider, RaRecord } from 'react-admin';
 import { HttpError } from 'react-admin';
-import { apiUrl, captureCsrfToken, getCsrfToken, IS_STATIC_DEMO, refreshAuthSession } from '../api';
+import {
+  apiUrl,
+  captureCsrfToken,
+  getCsrfToken,
+  IS_STATIC_DEMO,
+  IS_SUPABASE_MODE,
+  refreshAuthSession,
+} from '../api';
 import { getAdminApiBase } from '../lib/adminConfig';
 import { handleStaticAdminRequest } from '../lib/staticBackend';
+import { handleSupabaseAdminRequest } from '../lib/supabaseBackend';
 
 // ---------------------------------------------------------------------------
 // Authenticated HTTP client for React-Admin (cookies + CSRF + silent refresh)
@@ -47,6 +55,15 @@ async function performAdminFetch(url: string, options: AdminFetchOptions = {}) {
 }
 
 export async function adminHttpClient(url: string, options: AdminFetchOptions = {}) {
+  if (IS_SUPABASE_MODE) {
+    try {
+      return await handleSupabaseAdminRequest(url, options);
+    } catch (err) {
+      const e = err as Error & { status?: number; body?: unknown };
+      throw new HttpError(e.message || 'Ошибка', e.status || 500, e.body);
+    }
+  }
+
   if (IS_STATIC_DEMO) {
     try {
       return await handleStaticAdminRequest(url, options);

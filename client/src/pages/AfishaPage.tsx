@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/context';
 import { formatDate, formatTime, showToast } from '@/utils';
-import { api, apiUrl, IS_STATIC_DEMO, type AfishaEventDto } from '@/api';
+import { api, apiUrl, IS_HASH_ROUTED, type AfishaEventDto } from '@/api';
 
 const MONTH_NAMES_NOM = [
   'Январь',
@@ -199,7 +199,7 @@ export function AfishaPage() {
   }, [events, activeMonth.key, category]);
 
   const handleShareEvent = async (event: AfishaEventDto) => {
-    const url = IS_STATIC_DEMO
+    const url = IS_HASH_ROUTED
       ? `${window.location.origin}${window.location.pathname}#/afisha?event=${encodeURIComponent(event.id)}`
       : `${window.location.origin}/afisha?event=${encodeURIComponent(event.id)}`;
     try {

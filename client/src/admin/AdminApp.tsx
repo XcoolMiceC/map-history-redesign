@@ -5,7 +5,7 @@ import baseRussianMessages from 'ra-language-russian';
 import { CalendarDays, Inbox, MapPin, Route as RouteIcon, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import './admin.css';
-import { IS_STATIC_DEMO } from '../api';
+import { IS_STATIC_DEMO, IS_SUPABASE_MODE } from '../api';
 import { STATIC_DEMO_CREDENTIALS } from '../lib/staticBackend';
 import { authProvider } from './authProvider';
 import { dataProvider } from './dataProvider';
@@ -197,11 +197,15 @@ const russianMessages = {
 
 const i18nProvider = polyglotI18nProvider(() => russianMessages as never, 'ru');
 
-function StaticDemoAdminLogin() {
+function BrandedAdminLogin() {
   const login = useLogin();
   const notify = useNotify();
-  const [username, setUsername] = useState<string>(STATIC_DEMO_CREDENTIALS.admin.email);
-  const [password, setPassword] = useState<string>(STATIC_DEMO_CREDENTIALS.admin.password);
+  const [username, setUsername] = useState<string>(
+    IS_STATIC_DEMO ? STATIC_DEMO_CREDENTIALS.admin.email : '',
+  );
+  const [password, setPassword] = useState<string>(
+    IS_STATIC_DEMO ? STATIC_DEMO_CREDENTIALS.admin.password : '',
+  );
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
@@ -238,14 +242,27 @@ function StaticDemoAdminLogin() {
           padding: 28,
         }}
       >
-        <div style={{ fontSize: 12, fontWeight: 700, color: '#236e40', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-          Культурный Челябинск · 2027
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+          <img
+            src={`${import.meta.env.BASE_URL}images/logo.webp`}
+            alt=""
+            width={40}
+            height={40}
+            style={{ width: 40, height: 40, objectFit: 'contain', flexShrink: 0 }}
+          />
+          <div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#236e40', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Культурный Челябинск · 2027
+            </div>
+            <h1 style={{ margin: '2px 0 0', fontSize: 22, fontWeight: 700, color: '#142419' }}>
+              Панель администратора
+            </h1>
+          </div>
         </div>
-        <h1 style={{ margin: '6px 0 6px', fontSize: 24, fontWeight: 700, color: '#142419' }}>
-          Вход в панель администратора
-        </h1>
         <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#55665b', lineHeight: 1.45 }}>
-          На GitHub Pages админка работает автономно в браузере — все изменения сразу видны на сайте.
+          {IS_STATIC_DEMO
+            ? 'Демо-режим в браузере — изменения сохраняются локально.'
+            : 'Войдите с учётной записью администратора или модератора.'}
         </p>
 
         <form onSubmit={(e) => void submit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -255,6 +272,8 @@ function StaticDemoAdminLogin() {
               type="email"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              placeholder="admin@chelyabinsk2027.local"
+              autoComplete="username"
               required
               style={{
                 width: '100%',
@@ -274,6 +293,7 @@ function StaticDemoAdminLogin() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
               required
               style={{
                 width: '100%',
@@ -306,28 +326,30 @@ function StaticDemoAdminLogin() {
           </button>
         </form>
 
-        <div
-          style={{
-            marginTop: 18,
-            padding: '12px 14px',
-            borderRadius: 12,
-            background: '#f3f8f4',
-            border: '1px solid #d5e5d8',
-            fontSize: 12.5,
-            color: '#2b4032',
-            lineHeight: 1.5,
-          }}
-        >
-          <div style={{ fontWeight: 700, marginBottom: 4 }}>Демо-доступы:</div>
-          <div>
-            Админ: <code>{STATIC_DEMO_CREDENTIALS.admin.email}</code> /{' '}
-            <code>{STATIC_DEMO_CREDENTIALS.admin.password}</code>
+        {IS_STATIC_DEMO && (
+          <div
+            style={{
+              marginTop: 18,
+              padding: '12px 14px',
+              borderRadius: 12,
+              background: '#f3f8f4',
+              border: '1px solid #d5e5d8',
+              fontSize: 12.5,
+              color: '#2b4032',
+              lineHeight: 1.5,
+            }}
+          >
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>Демо-доступы:</div>
+            <div>
+              Админ: <code>{STATIC_DEMO_CREDENTIALS.admin.email}</code> /{' '}
+              <code>{STATIC_DEMO_CREDENTIALS.admin.password}</code>
+            </div>
+            <div>
+              Модератор: <code>{STATIC_DEMO_CREDENTIALS.moderator.email}</code> /{' '}
+              <code>{STATIC_DEMO_CREDENTIALS.moderator.password}</code>
+            </div>
           </div>
-          <div>
-            Модератор: <code>{STATIC_DEMO_CREDENTIALS.moderator.email}</code> /{' '}
-            <code>{STATIC_DEMO_CREDENTIALS.moderator.password}</code>
-          </div>
-        </div>
+        )}
 
         <div style={{ marginTop: 14, textAlign: 'center' }}>
           <Link to="/" style={{ fontSize: 13, fontWeight: 600, color: '#236e40', textDecoration: 'none' }}>
@@ -345,7 +367,7 @@ export function AdminApp({ basename = '/admin' }: { basename?: string }) {
       basename={basename}
       layout={AdminLayout}
       dashboard={Dashboard}
-      loginPage={IS_STATIC_DEMO ? StaticDemoAdminLogin : undefined}
+      loginPage={IS_SUPABASE_MODE || IS_STATIC_DEMO ? BrandedAdminLogin : undefined}
       requireAuth
       disableTelemetry
       dataProvider={dataProvider}
