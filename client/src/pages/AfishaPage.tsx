@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/context';
 import { formatDate, formatTime, showToast } from '@/utils';
-import { api, type AfishaEventDto } from '@/api';
+import { api, apiUrl, IS_STATIC_DEMO, type AfishaEventDto } from '@/api';
 
 const MONTH_NAMES_NOM = [
   'Январь',
@@ -199,7 +199,9 @@ export function AfishaPage() {
   }, [events, activeMonth.key, category]);
 
   const handleShareEvent = async (event: AfishaEventDto) => {
-    const url = `${window.location.origin}/afisha?event=${encodeURIComponent(event.id)}`;
+    const url = IS_STATIC_DEMO
+      ? `${window.location.origin}${window.location.pathname}#/afisha?event=${encodeURIComponent(event.id)}`
+      : `${window.location.origin}/afisha?event=${encodeURIComponent(event.id)}`;
     try {
       await navigator.clipboard.writeText(url);
       showToast('Ссылка на объявление скопирована');
@@ -309,7 +311,7 @@ export function AfishaPage() {
                 <div className="event-image-wrap">
                   {e.image ? (
                     <img
-                      src={e.image}
+                      src={apiUrl(e.image)}
                       alt={e.title}
                       loading="lazy"
                       decoding="async"
@@ -397,7 +399,7 @@ export function AfishaPage() {
               {selectedEvent.image ? (
                 <div className="aspect-[16/9] max-h-[280px] w-full overflow-hidden border-b border-border bg-muted">
                   <img
-                    src={selectedEvent.image}
+                    src={apiUrl(selectedEvent.image)}
                     alt={selectedEvent.title}
                     className="size-full object-cover"
                   />

@@ -21,7 +21,7 @@ import { useController, useFormContext, useWatch } from 'react-hook-form';
 import { Box, Button, Chip, Stack, Typography } from '@mui/material';
 import { Map, Placemark, YMaps, ZoomControl } from '@pbe/react-yandex-maps';
 import { Crosshair, ImagePlus, Link2, MapPin, Trash2, X } from 'lucide-react';
-import { api, type AfishaEventDto } from '../../api';
+import { api, apiUrl, type AfishaEventDto } from '../../api';
 import {
   formatDistanceRu,
   haversineMeters,
@@ -32,8 +32,9 @@ import {
 } from '../../lib/routing';
 import { AdminEmpty } from '../components/AdminEmpty';
 
+const YANDEX_MAPS_KEY = import.meta.env.VITE_YANDEX_API_KEY?.trim();
 const YMAPS_QUERY = {
-  apikey: import.meta.env.VITE_YANDEX_API_KEY || '',
+  ...(YANDEX_MAPS_KEY ? { apikey: YANDEX_MAPS_KEY } : {}),
   lang: 'ru_RU' as const,
 };
 const MAP_MODULES = ['control.ZoomControl'];
@@ -391,7 +392,7 @@ function ImageUploadInput({ source, label }: { source: string; label?: string })
           }}
         >
           <img
-            src={imageUrl}
+            src={apiUrl(imageUrl)}
             alt="Предпросмотр обложки"
             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
           />
@@ -917,7 +918,7 @@ export const AfishaList = () => (
         render={(r: AfishaEventDto) =>
           r.image ? (
             <img
-              src={r.image}
+              src={apiUrl(r.image)}
               alt=""
               style={{
                 width: 64,

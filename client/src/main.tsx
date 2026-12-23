@@ -128,11 +128,46 @@ function RootRouter() {
   return <App />;
 }
 
+function StaticDemoRouter() {
+  const { pathname } = useLocation();
+
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    return (
+      <Routes>
+        <Route
+          path="/admin/*"
+          element={
+            <Suspense fallback={null}>
+              <AdminApp basename="/admin" />
+            </Suspense>
+          }
+        />
+        <Route path="*" element={<NeutralNotFound />} />
+      </Routes>
+    );
+  }
+
+  return <App />;
+}
+
+// On GitHub Pages (HashRouter + 404.html fallback), gracefully convert direct
+// non-hash URLs like /map-history/admin or /map-history/map into #/admin or #/map.
+if (isStaticDemo && typeof window !== 'undefined' && !window.location.hash) {
+  const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+  const currentPath = window.location.pathname;
+  if (currentPath.startsWith(base) && currentPath.length > base.length) {
+    const sub = currentPath.slice(base.length).replace(/^\/+/, '');
+    if (sub && sub !== 'index.html' && sub !== '404.html') {
+      window.location.replace(`${base}#/${sub}${window.location.search}`);
+    }
+  }
+}
+
 function Shell() {
   if (isStaticDemo) {
     return (
       <HashRouter>
-        <App />
+        <StaticDemoRouter />
       </HashRouter>
     );
   }

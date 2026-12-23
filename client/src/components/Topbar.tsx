@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '@/context';
-import { api } from '@/api';
+import { api, IS_STATIC_DEMO } from '@/api';
 import { showToast } from '@/utils';
 import { prefetchMapPage } from '@/lib/prefetch';
 import { fetchStaffAdminEntry } from '@/lib/adminConfig';
@@ -222,9 +222,15 @@ export const Topbar = memo(function Topbar() {
                     </button>
                     {isStaff && staffAdminPath && (
                       <a
-                        href={staffAdminPath}
+                        href={IS_STATIC_DEMO ? `#${staffAdminPath}` : staffAdminPath}
                         className="dropdown-item"
-                        onClick={() => setUserMenuOpen(false)}
+                        onClick={(e) => {
+                          setUserMenuOpen(false);
+                          if (IS_STATIC_DEMO) {
+                            e.preventDefault();
+                            navigate(staffAdminPath);
+                          }
+                        }}
                       >
                         <Shield className="size-4 text-accent" aria-hidden="true" />
                         <span>Админка</span>
@@ -309,6 +315,25 @@ export const Topbar = memo(function Topbar() {
               <span className="flex items-center gap-3">
                 <Bookmark className="size-4 shrink-0" aria-hidden="true" />
                 <span>Мои метки</span>
+              </span>
+            </a>
+          )}
+
+          {isStaff && staffAdminPath && (
+            <a
+              href={IS_STATIC_DEMO ? `#${staffAdminPath}` : staffAdminPath}
+              className="mobile-nav-link"
+              onClick={(e) => {
+                setMobileMenuOpen(false);
+                if (IS_STATIC_DEMO) {
+                  e.preventDefault();
+                  navigate(staffAdminPath);
+                }
+              }}
+            >
+              <span className="flex items-center gap-3">
+                <Shield className="size-4 shrink-0 text-accent" aria-hidden="true" />
+                <span>Админка</span>
               </span>
             </a>
           )}

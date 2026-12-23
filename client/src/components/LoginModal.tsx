@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { Loader2, Lock, Mail, User as UserIcon, X } from 'lucide-react';
-import { api } from '@/api';
+import { api, IS_STATIC_DEMO } from '@/api';
+import { STATIC_DEMO_CREDENTIALS } from '@/lib/staticBackend';
 import type { User } from '@/types';
 
 interface Props {
@@ -210,6 +211,34 @@ export function LoginModal({ type, onClose, onSuccess, onSwitch }: Props) {
                   : 'Зарегистрироваться'}
             </span>
           </button>
+
+          {IS_STATIC_DEMO && isLogin && (
+            <div className="mt-1 rounded-2xl border border-border bg-background/85 p-3 text-xs text-muted-foreground">
+              <div className="font-semibold text-foreground">Быстрый вход (демо-аккаунты):</div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail(STATIC_DEMO_CREDENTIALS.admin.email);
+                    setPassword(STATIC_DEMO_CREDENTIALS.admin.password);
+                  }}
+                  className="cursor-pointer rounded-full border border-border bg-card px-3 py-1.5 text-[11px] font-semibold text-foreground transition-colors hover:border-foreground"
+                >
+                  Администратор
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail(STATIC_DEMO_CREDENTIALS.user.email);
+                    setPassword(STATIC_DEMO_CREDENTIALS.user.password);
+                  }}
+                  className="cursor-pointer rounded-full border border-border bg-card px-3 py-1.5 text-[11px] font-semibold text-foreground transition-colors hover:border-foreground"
+                >
+                  Горожанин
+                </button>
+              </div>
+            </div>
+          )}
         </form>
       </motion.div>
     </div>

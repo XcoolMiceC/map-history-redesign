@@ -1,12 +1,18 @@
 import type { FavoriteRow, Place, Route, User } from './types';
 import { getAdminApiBase } from './lib/adminConfig';
+import { staticApi } from './lib/staticBackend';
 
 const BASE = import.meta.env.BASE_URL || '/';
-const IS_STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === 'true';
+export const IS_STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === 'true';
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
 export function apiUrl(path: string): string {
-  if (/^https?:\/\//i.test(path)) return path;
+  if (!path) return '';
+  if (/^(https?:|data:|blob:)/i.test(path)) return path;
+  if (BASE !== '/' && path.startsWith(BASE)) return path;
+  if (BASE !== '/' && path.startsWith('/images/')) {
+    return `${BASE}${path.replace(/^\//, '')}`;
+  }
   const normalized = path.startsWith('/') ? path : `/${path}`;
   return API_BASE_URL ? `${API_BASE_URL}${normalized}` : normalized;
 }
@@ -349,16 +355,7 @@ export interface CulturalRouteDto {
 export const api = {
   auth: {
     login(email: string, password: string) {
-      if (IS_STATIC_DEMO) {
-        return Promise.resolve({
-          ok: false,
-          status: 503,
-          data: {
-            success: false,
-            error: 'Вход доступен при запущенном локальном сервере API',
-          } as unknown as AuthResponse,
-        });
-      }
+      if (IS_STATIC_DEMO) return staticApi.auth.login(email, password);
       return request<AuthResponse>(
         '/api/auth/login',
         {
@@ -369,16 +366,7 @@ export const api = {
       );
     },
     register(name: string, email: string, password: string) {
-      if (IS_STATIC_DEMO) {
-        return Promise.resolve({
-          ok: false,
-          status: 503,
-          data: {
-            success: false,
-            error: 'Регистрация доступна при запущенном локальном сервере API',
-          } as unknown as AuthResponse,
-        });
-      }
+      if (IS_STATIC_DEMO) return staticApi.auth.register(name, email, password);
       return request<AuthResponse>(
         '/api/auth/register',
         {
@@ -395,44 +383,30 @@ export const api = {
       return rawFetch<AuthResponse>('/api/auth/refresh', { method: 'POST' });
     },
     logout() {
-      if (IS_STATIC_DEMO) {
-        return Promise.resolve({ ok: true, status: 200, data: { success: true } });
-      }
+      if (IS_STATIC_DEMO) return staticApi.auth.logout();
       return request<{ success: boolean }>('/api/auth/logout', { method: 'POST' }, false);
     },
     logoutAll() {
-      if (IS_STATIC_DEMO) {
-        return Promise.resolve({ ok: true, status: 200, data: { success: true } });
-      }
+      if (IS_STATIC_DEMO) return staticApi.auth.logout();
       return request<{ success: boolean }>('/api/auth/logout-all', { method: 'POST' });
     },
     me() {
-      if (IS_STATIC_DEMO) {
-        return Promise.resolve({
-          ok: false,
-          status: 401,
-          data: {} as { user: User; session?: AuthSessionInfo },
-        });
-      }
+      if (IS_STATIC_DEMO) return staticApi.auth.me();
       return request<{ user: User; session?: AuthSessionInfo }>('/api/auth/me', undefined, false);
     },
     sessions() {
-      if (IS_STATIC_DEMO) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          data: { sessions: [] as ActiveSessionRow[] },
-        });
-      }
+      if (IS_STATIC_DEMO) return staticApi.auth.sessions();
       return request<{ sessions: ActiveSessionRow[] }>('/api/auth/sessions');
     },
   },
 
   admin: {
     stats() {
+      if (IS_STATIC_DEMO) return staticApi.admin.stats();
       return request<AdminStats>(`${getAdminApiBase()}/stats`);
     },
     revokeUserSessions(userId: number | string) {
+      if (IS_STATIC_DEMO) return staticApi.admin.revokeUserSessions(userId);
       return request<{ success: boolean; revoked: number }>(
         `${getAdminApiBase()}/users/${userId}/revoke-sessions`,
         { method: 'POST' },
@@ -442,9 +416,7 @@ export const api = {
 
   places: {
     async getAll(category: string | null, search: string | null) {
-      if (IS_STATIC_DEMO) {
-        return { ok: true, status: 200, data: filterStaticPlaces(category, search) };
-      }
+      if (IS_STATIC_DEMO) return staticApi.places.getAll(category, search);
       const params = new URLSearchParams();
       if (category) params.append('category', category);
       if (search) params.append('search', search);
@@ -456,10 +428,7 @@ export const api = {
       return res;
     },
     async getById(id: string) {
-      if (IS_STATIC_DEMO) {
-        const found = STATIC_SYSTEM_PLACES.find((p) => p.id === id);
-        return { ok: !!found, status: found ? 200 : 404, data: (found ?? {}) as Place };
-      }
+      if (IS_STATIC_DEMO) return staticApi.places.getById(id);
       const res = await request<Place>(`/api/places/${id}`);
       if (!res.ok) {
         const found = STATIC_SYSTEM_PLACES.find((p) => p.id === id);
@@ -468,44 +437,45 @@ export const api = {
       return res;
     },
     create(placeData: PlacePayload) {
+      if (IS_STATIC_DEMO) return staticApi.places.create(placeData);
       return request<{ success: boolean; place: Place }>('/api/user-places', {
         method: 'POST',
         body: JSON.stringify(placeData),
       });
     },
     update(id: string, placeData: PlacePayload) {
+      if (IS_STATIC_DEMO) return staticApi.places.update(id, placeData);
       return request<{ success: boolean; place: Place }>(`/api/user-places/${id}`, {
         method: 'PUT',
         body: JSON.stringify(placeData),
       });
     },
     delete(id: string) {
+      if (IS_STATIC_DEMO) return staticApi.places.delete(id);
       return request<{ success: boolean }>(`/api/user-places/${id}`, {
         method: 'DELETE',
       });
     },
     getMy() {
-      if (IS_STATIC_DEMO) {
-        return Promise.resolve({ ok: true, status: 200, data: [] as Place[] });
-      }
+      if (IS_STATIC_DEMO) return staticApi.places.getMy();
       return request<Place[]>('/api/user-places/my');
     },
   },
 
   favorites: {
     getAll() {
-      if (IS_STATIC_DEMO) {
-        return Promise.resolve({ ok: true, status: 200, data: [] as FavoriteRow[] });
-      }
+      if (IS_STATIC_DEMO) return staticApi.favorites.getAll();
       return request<FavoriteRow[]>('/api/favorites');
     },
     add(placeId: string, placeType = 'system') {
+      if (IS_STATIC_DEMO) return staticApi.favorites.add(placeId, placeType);
       return request<{ success: boolean }>('/api/favorites', {
         method: 'POST',
         body: JSON.stringify({ placeId, placeType }),
       });
     },
     remove(placeId: string, placeType = 'system') {
+      if (IS_STATIC_DEMO) return staticApi.favorites.remove(placeId);
       return request<{ success: boolean }>(
         `/api/favorites/${placeId}?placeType=${placeType}`,
         { method: 'DELETE' },
@@ -515,18 +485,13 @@ export const api = {
 
   routes: {
     async getAll() {
-      if (IS_STATIC_DEMO) {
-        return { ok: true, status: 200, data: STATIC_ROUTES };
-      }
+      if (IS_STATIC_DEMO) return staticApi.routes.getAll();
       const res = await request<Route[]>('/api/routes');
       if (!res.ok) return { ok: true, status: 200, data: STATIC_ROUTES };
       return res;
     },
     async getById(id: string) {
-      if (IS_STATIC_DEMO) {
-        const found = STATIC_ROUTES.find((r) => r.id === id) ?? STATIC_ROUTES[0];
-        return { ok: true, status: 200, data: found };
-      }
+      if (IS_STATIC_DEMO) return staticApi.routes.getById(id);
       const res = await request<Route>(`/api/routes/${id}`);
       if (!res.ok) {
         const found = STATIC_ROUTES.find((r) => r.id === id) ?? STATIC_ROUTES[0];
@@ -537,6 +502,7 @@ export const api = {
   },
 
   upload(dataUrl: string) {
+    if (IS_STATIC_DEMO) return staticApi.upload(dataUrl);
     return request<{ success: boolean; url: string }>('/api/upload', {
       method: 'POST',
       body: JSON.stringify({ data: dataUrl }),
@@ -545,15 +511,15 @@ export const api = {
 
   afisha: {
     list() {
-      if (IS_STATIC_DEMO) {
-        return Promise.resolve({ ok: true, status: 200, data: [] as AfishaEventDto[] });
-      }
+      if (IS_STATIC_DEMO) return staticApi.afisha.list();
       return request<AfishaEventDto[]>('/api/afisha');
     },
     adminList() {
+      if (IS_STATIC_DEMO) return staticApi.afisha.adminList();
       return request<AfishaEventDto[]>(`${getAdminApiBase()}/afisha`);
     },
     create(payload: Record<string, unknown>) {
+      if (IS_STATIC_DEMO) return staticApi.afisha.create(payload);
       return request<{ success: boolean; event: AfishaEventDto; error?: string }>(
         `${getAdminApiBase()}/afisha`,
         {
@@ -563,6 +529,7 @@ export const api = {
       );
     },
     update(id: number, payload: Record<string, unknown>) {
+      if (IS_STATIC_DEMO) return staticApi.afisha.update(id, payload);
       return request<{ success: boolean; event: AfishaEventDto; error?: string }>(
         `${getAdminApiBase()}/afisha/${id}`,
         {
@@ -572,6 +539,7 @@ export const api = {
       );
     },
     remove(id: number) {
+      if (IS_STATIC_DEMO) return staticApi.afisha.remove(id);
       return request<{ success: boolean; error?: string }>(
         `${getAdminApiBase()}/afisha/${id}`,
         { method: 'DELETE' },
@@ -581,22 +549,19 @@ export const api = {
 
   culturalRoutes: {
     list() {
-      if (IS_STATIC_DEMO) {
-        return Promise.resolve({ ok: true, status: 200, data: [] as CulturalRouteDto[] });
-      }
+      if (IS_STATIC_DEMO) return staticApi.culturalRoutes.list();
       return request<CulturalRouteDto[]>('/api/routes');
     },
     getById(id: string) {
-      if (IS_STATIC_DEMO) {
-        const found = STATIC_ROUTES.find((r) => r.id === id) ?? STATIC_ROUTES[0];
-        return Promise.resolve({ ok: true, status: 200, data: found as unknown as CulturalRouteDto });
-      }
+      if (IS_STATIC_DEMO) return staticApi.culturalRoutes.getById(id);
       return request<CulturalRouteDto>(`/api/routes/${id}`);
     },
     adminList() {
+      if (IS_STATIC_DEMO) return staticApi.culturalRoutes.adminList();
       return request<CulturalRouteDto[]>(`${getAdminApiBase()}/routes`);
     },
     create(payload: Record<string, unknown>) {
+      if (IS_STATIC_DEMO) return staticApi.culturalRoutes.create(payload);
       return request<{ success: boolean; route: CulturalRouteDto; error?: string }>(
         `${getAdminApiBase()}/routes`,
         {
@@ -606,6 +571,7 @@ export const api = {
       );
     },
     update(id: number, payload: Record<string, unknown>) {
+      if (IS_STATIC_DEMO) return staticApi.culturalRoutes.update(id, payload);
       return request<{ success: boolean; route: CulturalRouteDto; error?: string }>(
         `${getAdminApiBase()}/routes/${id}`,
         {
@@ -615,6 +581,7 @@ export const api = {
       );
     },
     remove(id: number) {
+      if (IS_STATIC_DEMO) return staticApi.culturalRoutes.remove(id);
       return request<{ success: boolean; error?: string }>(
         `${getAdminApiBase()}/routes/${id}`,
         { method: 'DELETE' },

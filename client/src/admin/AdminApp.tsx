@@ -1,8 +1,12 @@
-import { Admin, Resource } from 'react-admin';
+import { useState, type FormEvent } from 'react';
+import { Admin, Resource, useLogin, useNotify } from 'react-admin';
 import polyglotI18nProvider from 'ra-i18n-polyglot';
 import baseRussianMessages from 'ra-language-russian';
 import { CalendarDays, Inbox, MapPin, Route as RouteIcon, Users } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import './admin.css';
+import { IS_STATIC_DEMO } from '../api';
+import { STATIC_DEMO_CREDENTIALS } from '../lib/staticBackend';
 import { authProvider } from './authProvider';
 import { dataProvider } from './dataProvider';
 import { UserList, UserCreate, UserEdit } from './resources/Users';
@@ -193,12 +197,155 @@ const russianMessages = {
 
 const i18nProvider = polyglotI18nProvider(() => russianMessages as never, 'ru');
 
+function StaticDemoAdminLogin() {
+  const login = useLogin();
+  const notify = useNotify();
+  const [username, setUsername] = useState<string>(STATIC_DEMO_CREDENTIALS.admin.email);
+  const [password, setPassword] = useState<string>(STATIC_DEMO_CREDENTIALS.admin.password);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await login({ username, password });
+    } catch (err) {
+      notify((err as Error)?.message || 'Неверный логин или пароль', { type: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main
+      style={{
+        minHeight: '100vh',
+        display: 'grid',
+        placeItems: 'center',
+        padding: 24,
+        background: '#eff3ef',
+        fontFamily: '"Golos Text", system-ui, -apple-system, sans-serif',
+      }}
+    >
+      <div
+        style={{
+          width: '100%',
+          maxWidth: 420,
+          background: '#fff',
+          borderRadius: 20,
+          border: '1px solid #d5e2d5',
+          boxShadow: '0 16px 40px rgba(24, 52, 34, 0.08)',
+          padding: 28,
+        }}
+      >
+        <div style={{ fontSize: 12, fontWeight: 700, color: '#236e40', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+          Культурный Челябинск · 2027
+        </div>
+        <h1 style={{ margin: '6px 0 6px', fontSize: 24, fontWeight: 700, color: '#142419' }}>
+          Вход в панель администратора
+        </h1>
+        <p style={{ margin: '0 0 18px', fontSize: 13.5, color: '#55665b', lineHeight: 1.45 }}>
+          На GitHub Pages админка работает автономно в браузере — все изменения сразу видны на сайте.
+        </p>
+
+        <form onSubmit={(e) => void submit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <label style={{ fontSize: 13, fontWeight: 600, color: '#1f3326' }}>
+            Логин (Email)
+            <input
+              type="email"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                marginTop: 5,
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: '1px solid #cbd5e1',
+                fontSize: 14,
+              }}
+            />
+          </label>
+
+          <label style={{ fontSize: 13, fontWeight: 600, color: '#1f3326' }}>
+            Пароль
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                marginTop: 5,
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: '1px solid #cbd5e1',
+                fontSize: 14,
+              }}
+            />
+          </label>
+
+          <button
+            type="submit"
+            disabled={busy}
+            style={{
+              marginTop: 6,
+              padding: '11px 18px',
+              borderRadius: 12,
+              border: 'none',
+              background: '#236e40',
+              color: '#fff',
+              fontSize: 14.5,
+              fontWeight: 700,
+              cursor: busy ? 'wait' : 'pointer',
+            }}
+          >
+            {busy ? 'Вход…' : 'Войти в админку'}
+          </button>
+        </form>
+
+        <div
+          style={{
+            marginTop: 18,
+            padding: '12px 14px',
+            borderRadius: 12,
+            background: '#f3f8f4',
+            border: '1px solid #d5e5d8',
+            fontSize: 12.5,
+            color: '#2b4032',
+            lineHeight: 1.5,
+          }}
+        >
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>Демо-доступы:</div>
+          <div>
+            Админ: <code>{STATIC_DEMO_CREDENTIALS.admin.email}</code> /{' '}
+            <code>{STATIC_DEMO_CREDENTIALS.admin.password}</code>
+          </div>
+          <div>
+            Модератор: <code>{STATIC_DEMO_CREDENTIALS.moderator.email}</code> /{' '}
+            <code>{STATIC_DEMO_CREDENTIALS.moderator.password}</code>
+          </div>
+        </div>
+
+        <div style={{ marginTop: 14, textAlign: 'center' }}>
+          <Link to="/" style={{ fontSize: 13, fontWeight: 600, color: '#236e40', textDecoration: 'none' }}>
+            ← Вернуться на сайт
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}
+
 export function AdminApp({ basename = '/admin' }: { basename?: string }) {
   return (
     <Admin
       basename={basename}
       layout={AdminLayout}
       dashboard={Dashboard}
+      loginPage={IS_STATIC_DEMO ? StaticDemoAdminLogin : undefined}
       requireAuth
       disableTelemetry
       dataProvider={dataProvider}

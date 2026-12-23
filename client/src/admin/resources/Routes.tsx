@@ -43,11 +43,14 @@ import {
   type YMapsMapInstance,
 } from '../../lib/routing';
 
+const YANDEX_MAPS_KEY = import.meta.env.VITE_YANDEX_API_KEY?.trim();
 const YMAPS_QUERY = {
-  apikey: import.meta.env.VITE_YANDEX_API_KEY || '',
+  ...(YANDEX_MAPS_KEY ? { apikey: YANDEX_MAPS_KEY } : {}),
   lang: 'ru_RU' as const,
 };
-const MAP_MODULES = ['multiRouter.MultiRoute', 'control.ZoomControl'];
+const MAP_MODULES = YANDEX_MAPS_KEY
+  ? ['multiRouter.MultiRoute', 'control.ZoomControl']
+  : ['control.ZoomControl'];
 const INITIAL_CENTER: LatLon = [55.1644, 61.4065];
 
 const AUDIENCE_PRESETS = [

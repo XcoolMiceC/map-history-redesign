@@ -1,7 +1,8 @@
 import type { DataProvider, RaRecord } from 'react-admin';
 import { HttpError } from 'react-admin';
-import { apiUrl, captureCsrfToken, getCsrfToken, refreshAuthSession } from '../api';
+import { apiUrl, captureCsrfToken, getCsrfToken, IS_STATIC_DEMO, refreshAuthSession } from '../api';
 import { getAdminApiBase } from '../lib/adminConfig';
+import { handleStaticAdminRequest } from '../lib/staticBackend';
 
 // ---------------------------------------------------------------------------
 // Authenticated HTTP client for React-Admin (cookies + CSRF + silent refresh)
@@ -46,6 +47,15 @@ async function performAdminFetch(url: string, options: AdminFetchOptions = {}) {
 }
 
 export async function adminHttpClient(url: string, options: AdminFetchOptions = {}) {
+  if (IS_STATIC_DEMO) {
+    try {
+      return await handleStaticAdminRequest(url, options);
+    } catch (err) {
+      const e = err as Error & { status?: number; body?: unknown };
+      throw new HttpError(e.message || 'Ошибка', e.status || 500, e.body);
+    }
+  }
+
   let result = await performAdminFetch(url, options);
 
   if (result.status === 401) {

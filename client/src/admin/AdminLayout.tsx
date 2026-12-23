@@ -13,6 +13,7 @@ import {
   Bell, ChevronDown, Church, House, Inbox, LogOut, Menu as MenuIcon,
   Search, Settings, UserRound, X,
 } from 'lucide-react';
+import { IS_STATIC_DEMO } from '../api';
 import { getAdminApiBase } from '../lib/adminConfig';
 import { adminHttpClient } from './dataProvider';
 import { sectionKeys, sections, useOverview, type SearchResult, type Section } from './overview';
@@ -143,7 +144,11 @@ function Header() {
         <span><UserRound /></span><strong>{identity?.fullName}</strong><ChevronDown size={18} />
       </button>
       <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
-        <MenuItem component="a" href="/">Открыть сайт</MenuItem>
+        {IS_STATIC_DEMO ? (
+          <MenuItem component={Link} to="/" onClick={() => setMenu(null)}>Открыть сайт</MenuItem>
+        ) : (
+          <MenuItem component="a" href="/">Открыть сайт</MenuItem>
+        )}
         <MenuItem onClick={() => { setMenu(null); void logout(); }}><LogOut size={17} />&nbsp; Выйти</MenuItem>
       </Menu>
     </header>

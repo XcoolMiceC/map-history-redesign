@@ -85,7 +85,13 @@ export async function verifyAdminEntry(pathname: string): Promise<AdminConfig | 
   }
 }
 
+const IS_STATIC_DEMO = import.meta.env.VITE_STATIC_DEMO === 'true';
+
 export async function fetchStaffAdminEntry(): Promise<AdminConfig | null> {
+  if (IS_STATIC_DEMO) {
+    activeConfig = { path: '/admin', token: 'admin', apiPrefix: '/api' };
+    return activeConfig;
+  }
   if (activeConfig) return activeConfig;
   try {
     const res = await fetch(withApiBase('/api/auth/admin-entry'), { credentials: 'include' });

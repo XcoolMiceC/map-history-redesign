@@ -40,7 +40,11 @@ const categoryNames: Record<string, string> = {
 const categoryChoices = Object.entries(categoryNames).map(([id, name]) => ({ id, name }));
 
 const cityCenter: LatLon = [55.1644, 61.4065];
-const mapQuery = { apikey: import.meta.env.VITE_YANDEX_API_KEY || '', lang: 'ru_RU' as const };
+const yandexMapsKey = import.meta.env.VITE_YANDEX_API_KEY?.trim();
+const mapQuery = {
+  ...(yandexMapsKey ? { apikey: yandexMapsKey } : {}),
+  lang: 'ru_RU' as const,
+};
 
 const statusNames: Record<string, string> = {
   pending: 'На проверке',
