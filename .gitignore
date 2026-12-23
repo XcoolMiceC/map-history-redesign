@@ -11,3 +11,4 @@ uploads/
 client/dist/
 server/dist/
 cookies*.txt
+supabase/.temp/

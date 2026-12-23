@@ -77,16 +77,28 @@ async function authenticateCaller(req: Request): Promise<CallerProfile | null> {
   const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
   if (!match) return null;
   const jwt = match[1];
-  const { data: userData, error } = await adminClient.auth.getUser(jwt);
-  if (error || !userData?.user) return null;
 
-  const { data: profile } = await adminClient
+  // Verify the JWT directly against Supabase Auth (supports ES256 & HS256 signing keys
+  // and validates session revocation on the server).
+  const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${jwt}`,
+      Accept: 'application/json',
+    },
+  });
+  if (!userRes.ok) return null;
+  const authUser = (await userRes.json().catch(() => null)) as { id?: string } | null;
+  if (!authUser?.id) return null;
+
+  const { data: profile, error } = await adminClient
     .from('profiles')
     .select('id, user_num, email, name, role, created_at')
-    .eq('id', userData.user.id)
+    .eq('id', authUser.id)
     .single();
 
-  return (profile as CallerProfile | null) ?? null;
+  if (error || !profile) return null;
+  return profile as CallerProfile;
 }
 
 async function findProfileByIdOrNum(idParam: string): Promise<CallerProfile | null> {
@@ -316,6 +328,12 @@ Deno.serve(async (req: Request) => {
         if (error || !created?.user) {
           return jsonResponse(req, { error: error?.message || 'Не удалось создать пользователя' }, 400);
         }
+
+        // Ensure role & name are synced in public.profiles immediately
+        await adminClient
+          .from('profiles')
+          .update({ name, role })
+          .eq('id', created.user.id);
 
         const profile = await findProfileByIdOrNum(created.user.id);
         return jsonResponse(req, { success: true, data: profile ? formatUserRow(profile) : { id: 0, email, name, role } }, 201);
