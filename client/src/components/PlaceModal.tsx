@@ -14,15 +14,16 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '@/context';
-import { api, type PlacePayload } from '@/api';
+import { api, apiUrl, type PlacePayload } from '@/api';
 import type { Place } from '@/types';
 import { showToast } from '@/utils';
 import { PLACE_CATEGORIES } from '@/lib/markers';
 import type { LatLon, YMapsEvent, YMapsMapInstance } from '@/lib/routing';
 
 const DEFAULT_COORDS: LatLon = [55.1644, 61.4026];
+const YANDEX_MAPS_KEY = import.meta.env.VITE_YANDEX_API_KEY?.trim();
 const YMAPS_QUERY = {
-  apikey: import.meta.env.VITE_YANDEX_API_KEY || '',
+  ...(YANDEX_MAPS_KEY ? { apikey: YANDEX_MAPS_KEY } : {}),
   lang: 'ru_RU' as const,
 };
 const PLACEMARK_OPTIONS = { draggable: true };
@@ -93,19 +94,22 @@ interface StepItem {
 export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) {
   const { user, openAuthModal } = useApp();
 
+  const isStaff = user?.role === 'admin' || user?.role === 'moderator';
+  const showTodayStep = USER_NEWS_ENABLED || isStaff;
+
   const steps = useMemo<StepItem[]>(() => {
-    if (USER_NEWS_ENABLED) {
+    if (showTodayStep) {
       return [
         { kind: 'location', num: 1, title: 'Точка на карте', sub: 'Локация и категория' },
-        { kind: 'today', num: 2, title: 'Сегодня · 2027', sub: 'События и новости' },
-        { kind: 'archive', num: 3, title: 'Что было раньше', sub: 'Архив и публикация' },
+        { kind: 'today', num: 2, title: 'Сегодня · 2027', sub: 'Современность и фото' },
+        { kind: 'archive', num: 3, title: 'Что было раньше', sub: 'Архив и фото' },
       ];
     }
     return [
       { kind: 'location', num: 1, title: 'Точка на карте', sub: 'Локация и категория' },
-      { kind: 'archive', num: 2, title: 'Описание и архив', sub: 'История места и фото' },
+      { kind: 'archive', num: 2, title: 'Описание и фото', sub: 'История места и снимки' },
     ];
-  }, []);
+  }, [showTodayStep]);
 
   const [stepIndex, setStepIndex] = useState(0);
   const [title, setTitle] = useState('');
@@ -130,7 +134,8 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
   const [geocoding, setGeocoding] = useState(false);
   const geocodeSeq = useRef(0);
 
-  const isEdit = !!place && place.type === 'user' && place.id.startsWith('user-');
+  const isEdit = !!place && place.type === 'user' && Boolean(place.dbId || place.id.startsWith('user-'));
+  const editTargetId = place?.dbId ? String(place.dbId) : place?.id ?? '';
   const activeStep = steps[Math.min(stepIndex, steps.length - 1)] ?? steps[0];
   const isLastStep = stepIndex >= steps.length - 1;
 
@@ -356,18 +361,20 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
       lat: parseFloat(lat),
       lon: parseFloat(lon),
       category,
-      descriptionToday: USER_NEWS_ENABLED || isEdit ? descToday.trim() : '',
+      descriptionToday: showTodayStep || isEdit ? descToday.trim() : '',
       descriptionHistory: descHistory.trim(),
     };
 
     try {
-      if (todayFile && USER_NEWS_ENABLED) {
+      if (todayFile) {
         const dataUrl = await readFileAsDataUrl(todayFile);
         const up = await api.upload(dataUrl);
         if (!up.ok) {
           throw new Error((up.data as { error?: string }).error || 'Ошибка загрузки фото 2027');
         }
         placeData.imageToday = up.data.url;
+      } else if (isEdit && !todayPreview && place?.images?.today) {
+        placeData.imageToday = null;
       }
       if (historyFile) {
         const dataUrl = await readFileAsDataUrl(historyFile);
@@ -378,6 +385,8 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
           );
         }
         placeData.imageHistory = up.data.url;
+      } else if (isEdit && !historyPreview && place?.images?.history) {
+        placeData.imageHistory = null;
       }
     } catch (err) {
       setError((err as Error).message);
@@ -386,7 +395,7 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
     }
 
     const result = isEdit
-      ? await api.places.update(place.id, placeData)
+      ? await api.places.update(editTargetId, placeData)
       : await api.places.create(placeData);
 
     setLoading(false);
@@ -394,8 +403,12 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
     if (result.ok) {
       showToast(
         isEdit
-          ? 'Изменения сохранены и отправлены на проверку'
-          : 'Метка отправлена на проверку — она появится на карте после одобрения',
+          ? isStaff
+            ? 'Изменения метки сохранены'
+            : 'Изменения сохранены и отправлены на проверку'
+          : isStaff
+            ? 'Метка опубликована на карте'
+            : 'Метка отправлена на проверку — она появится на карте после одобрения',
         5000,
       );
       onSaved();
@@ -407,7 +420,7 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
   const handleDelete = async () => {
     if (!place) return;
     if (!confirm('Вы уверены, что хотите удалить эту метку?')) return;
-    const result = await api.places.delete(place.id);
+    const result = await api.places.delete(editTargetId);
     if (result.ok) {
       showToast('Метка удалена');
       onDeleted();
@@ -643,25 +656,26 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
               </div>
             )}
 
-            {activeStep.kind === 'today' && USER_NEWS_ENABLED && (
+            {activeStep.kind === 'today' && showTodayStep && (
               <div className="mx-auto flex max-w-2xl flex-col gap-5">
                 <div className="flex items-center gap-2.5 rounded-2xl border border-border bg-background px-4 py-3">
                   <Sparkles className="size-4.5 shrink-0 text-foreground" />
                   <p className="text-xs leading-relaxed text-foreground">
-                    Расскажите, как это место живёт в <strong>2027 году</strong>: события, новости,
-                    атмосфера или чем оно ценно для горожан сегодня.
+                    Расскажите, как это место выглядит и живёт <strong>сегодня (2027)</strong> —
+                    атмосфера, архитектура и назначение объекта. Мероприятия публикуются отдельно в
+                    афише.
                   </p>
                 </div>
 
                 <div>
                   <label className="mb-1.5 block text-xs font-bold text-foreground">
-                    Описание современного слоя (2027)
+                    Описание — «Сегодня · 2027»
                   </label>
                   <textarea
                     rows={4}
                     value={descToday}
                     onChange={(e) => setDescToday(e.target.value)}
-                    placeholder="Что происходит здесь сегодня? Чем интересно это место для прогулок или семейного отдыха..."
+                    placeholder="Как место выглядит и используется сегодня? Чем оно интересно для прогулок..."
                     className="w-full rounded-2xl border border-border bg-background p-4 text-base leading-relaxed text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none sm:text-sm"
                   />
                 </div>
@@ -688,14 +702,14 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
                 <div className="flex items-center gap-2.5 rounded-2xl border border-accent/30 bg-accent/8 px-4 py-3">
                   <History className="size-4.5 shrink-0 text-accent" />
                   <p className="text-xs leading-relaxed text-foreground">
-                    Добавьте историческое описание метки <strong>«Что было раньше»</strong> и фото —
-                    новости и события афиши для этой точки публикуются преподавателем в админ-панели.
+                    Добавьте историческое описание метки <strong>«Что было раньше (Архив)»</strong>{' '}
+                    и фотографии — мероприятия для этой площадки привязываются отдельно через афишу.
                   </p>
                 </div>
 
                 <div>
                   <label className="mb-1.5 block text-xs font-bold text-foreground">
-                    Историческая справка / описание места
+                    Историческая справка — «Что было раньше»
                   </label>
                   <textarea
                     rows={4}
@@ -706,9 +720,26 @@ export function PlaceModal({ open, place, onClose, onSaved, onDeleted }: Props) 
                   />
                 </div>
 
+                {!showTodayStep && (
+                  <div>
+                    <label className="mb-2 block text-xs font-bold text-foreground">
+                      Современное фото места «Сегодня · 2027» (необязательно)
+                    </label>
+                    <PhotoDropzone
+                      preview={todayPreview}
+                      era="today"
+                      onPick={(file) => void handleFileSelect(file, 'today')}
+                      onClear={() => {
+                        setTodayFile(null);
+                        setTodayPreview(null);
+                      }}
+                    />
+                  </div>
+                )}
+
                 <div>
                   <label className="mb-2 block text-xs font-bold text-foreground">
-                    Фотография места / архивное фото (необязательно)
+                    Архивное фото «Что было раньше» (необязательно)
                   </label>
                   <PhotoDropzone
                     preview={historyPreview}
@@ -830,7 +861,7 @@ function PhotoDropzone({
       {preview ? (
         <div className="relative aspect-[16/9] w-full">
           <img
-            src={preview}
+            src={preview.startsWith('data:') || preview.startsWith('blob:') ? preview : apiUrl(preview)}
             alt="Предпросмотр фотографии"
             className={`size-full object-cover ${
               era === 'history' ? 'sepia-[0.22] contrast-[0.98]' : ''

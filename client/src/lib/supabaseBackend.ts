@@ -29,6 +29,13 @@ function resolveMediaUrl(raw: string | null | undefined): string | null {
   return raw;
 }
 
+const SYSTEM_ALIAS_BY_TITLE: Record<string, { id: string; period?: string }> = {
+  'Челябинский государственный Молодёжный театр': { id: 'theatre', period: '1903–1980' },
+  'Культурный кластер «Кировка»': { id: 'kirovka', period: '1930–1990' },
+  'Набережная реки Миасс': { id: 'miass', period: '1940–1985' },
+  'Детская библиотека №17': { id: 'library', period: '1950–1990' },
+};
+
 const SYSTEM_PLACES: Place[] = [
   {
     id: 'theatre',
@@ -43,9 +50,8 @@ const SYSTEM_PLACES: Place[] = [
       history: assetUrl('images/theatre-history.webp'),
     },
     today: {
-      badge: '2027 · Афиша',
-      desc: '17 июня в 19:00 — «Собачье сердце» по роману М. Булгакова. Театр для всей семьи, сочетающий классику и современный взгляд на искусство.',
-      event: { title: 'Собачье сердце', date: '2027-06-17', time: '19:00' },
+      badge: 'Сегодня · 2027',
+      desc: 'Ведущий театр для детей, подростков и семей в самом центре Кировки: современная сцена, классические и экспериментальные постановки, театральные лаборатории и открытые встречи со зрителями.',
     },
     history: {
       badge: '1903–1980 · Архив',
@@ -62,8 +68,8 @@ const SYSTEM_PLACES: Place[] = [
     address: 'ул. Кирова, 94',
     coords: [55.1618, 61.4011],
     today: {
-      badge: 'Выходной · Бесплатно',
-      desc: '«Песочные истории» — крепость из кинетического песка и история города на ощупь. В День города здесь проходит акция «Челябинск читающий».',
+      badge: 'Сегодня · 2027',
+      desc: 'Главная пешеходная улица Челябинска и открытое городское пространство с купеческими особняками, бронзовыми скульптурами, кофейнями, уличными музыкантами и вечерней иллюминацией.',
     },
     history: {
       badge: '1930–1990 · Архив',
@@ -80,9 +86,8 @@ const SYSTEM_PLACES: Place[] = [
     address: 'ул. Труда, 153',
     coords: [55.1691, 61.4048],
     today: {
-      badge: '13.09 · Праздник',
-      desc: 'Вернисаж общественных организаций и творческих союзов города. Открытые лекции, уличные выставки и музыкальные вечера у воды.',
-      event: { title: 'Вернисаж', date: '2027-09-13' },
+      badge: 'Сегодня · 2027',
+      desc: 'Обновлённая прогулочная набережная в центре Челябинска с амфитеатром у воды, смотровыми площадками, светомузыкальным фонтаном, велодорожками и видом на историческое Заречье.',
     },
     history: {
       badge: '1940–1985 · Архив',
@@ -99,8 +104,8 @@ const SYSTEM_PLACES: Place[] = [
     address: 'ул. Свободы, 88',
     coords: [55.1629, 61.4112],
     today: {
-      badge: 'Будний вечер · 0+',
-      desc: '«Мамины сказки» (0+), мастер-класс по росписи фигурок и настольная «Озорная игротека» — игры серии «Удивительный Челябинск».',
+      badge: 'Сегодня · 2027',
+      desc: 'Уютное семейное читательское пространство с обновлённым фондом, детскими клубами, настольными играми серии «Удивительный Челябинск» и творческими мастерскими для ребят от 0+.',
     },
     history: {
       badge: '1950–1990 · Архив',
@@ -205,12 +210,17 @@ function toPublicUser(p: ProfileRow): User {
   };
 }
 
-function formatPlace(row: PlaceRow, ownUserNum?: number): Place & Record<string, unknown> {
+function formatPlace(
+  row: PlaceRow,
+  ownUserNum?: number,
+  usePublicAlias = false,
+): Place & Record<string, unknown> {
   const author = row.profiles;
   const imgToday = resolveMediaUrl(row.image_today);
   const imgHistory = resolveMediaUrl(row.image_history);
+  const alias = usePublicAlias ? SYSTEM_ALIAS_BY_TITLE[row.title] : undefined;
   return {
-    id: `user-${row.id}`,
+    id: alias ? alias.id : `user-${row.id}`,
     dbId: row.id,
     type: 'user',
     userId: author?.user_num ?? ownUserNum,
@@ -235,12 +245,13 @@ function formatPlace(row: PlaceRow, ownUserNum?: number): Place & Record<string,
     descriptionToday: row.description_today || '',
     descriptionHistory: row.description_history || '',
     today: {
-      badge: '2027 · От горожан',
+      badge: 'Сегодня · 2027',
       desc: row.description_today || '',
     },
     history: {
-      badge: 'Архив · От горожан',
+      badge: alias?.period ? `${alias.period} · Архив` : 'Что было раньше · Архив',
       desc: row.description_history || '',
+      period: alias?.period,
     },
     createdAt: row.created_at,
     created_at: row.created_at,
@@ -532,15 +543,17 @@ export const supabaseApi = {
         sb.from('user_places').select('*').order('created_at', { ascending: false }),
       ]);
 
-      const userPlaces =
+      const dbPlaces =
         placesRes.error || !placesRes.data
           ? []
           : (placesRes.data as PlaceRow[])
               // Hide other users' pending/rejected places from the public map even when logged in as staff
               .filter((r) => r.status === 'approved' || (me && r.user_id === me.id))
-              .map((r) => formatPlace(r, me && r.user_id === me.id ? me.user_num : undefined));
-      // Only show approved places (plus the user's own places, which RLS already scopes)
-      let result: Place[] = [...SYSTEM_PLACES, ...userPlaces];
+              .map((r) => formatPlace(r, me && r.user_id === me.id ? me.user_num : undefined, true));
+
+      const presentIds = new Set(dbPlaces.map((p) => p.id));
+      const fallbackSystem = SYSTEM_PLACES.filter((p) => !presentIds.has(p.id));
+      let result: Place[] = [...fallbackSystem, ...dbPlaces];
       if (category && category !== 'all') {
         result = result.filter((p) => p.category === category);
       }
@@ -559,14 +572,19 @@ export const supabaseApi = {
     },
 
     async getById(id: string): Promise<ApiResult<Place>> {
-      const sys = SYSTEM_PLACES.find((p) => p.id === id);
-      if (sys) return { ok: true, status: 200, data: sys };
+      const sb = requireClient();
+      const aliasTitle = Object.entries(SYSTEM_ALIAS_BY_TITLE).find(([, v]) => v.id === id)?.[0];
+      if (aliasTitle) {
+        const { data } = await sb.from('user_places').select('*').eq('title', aliasTitle).limit(1).maybeSingle();
+        if (data) return { ok: true, status: 200, data: formatPlace(data as PlaceRow, undefined, true) };
+        const sys = SYSTEM_PLACES.find((p) => p.id === id);
+        return { ok: !!sys, status: sys ? 200 : 404, data: (sys ?? {}) as Place };
+      }
       const numId = parseNumericId(id);
       if (Number.isNaN(numId)) return { ok: false, status: 404, data: {} as Place };
-      const sb = requireClient();
       const { data, error } = await sb.from('user_places').select('*').eq('id', numId).single();
       if (error || !data) return { ok: false, status: 404, data: {} as Place };
-      return { ok: true, status: 200, data: formatPlace(data as PlaceRow) };
+      return { ok: true, status: 200, data: formatPlace(data as PlaceRow, undefined, true) };
     },
 
     async getMy(): Promise<ApiResult<Place[]>> {
@@ -962,7 +980,7 @@ export async function handleSupabaseAdminRequest(
         .eq('status', 'pending')
         .order('created_at', { ascending: true });
       if (error) makeError(400, error.message);
-      return okResp((data as PlaceRow[]).map(formatPlace));
+      return okResp((data as PlaceRow[]).map((r) => formatPlace(r)));
     }
 
     if (idSeg) {
@@ -1016,7 +1034,7 @@ export async function handleSupabaseAdminRequest(
         .order('created_at', { ascending: false });
       if (error) makeError(400, error.message);
 
-      let rows = (data as PlaceRow[]).map(formatPlace);
+      let rows = (data as PlaceRow[]).map((r) => formatPlace(r));
       const idsParam = params.get('ids');
       if (idsParam) {
         const idSet = new Set(idsParam.split(',').map((s) => parseNumericId(s)));

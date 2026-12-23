@@ -150,6 +150,13 @@ export function normalizePlace(raw: AnyRec): AnyRec {
   if (p.descriptionHistory === undefined && historyObj?.desc !== undefined) {
     p.descriptionHistory = historyObj.desc;
   }
+  const imagesObj = p.images as { today?: string | null; history?: string | null } | undefined;
+  if (p.imageToday === undefined) {
+    p.imageToday = imagesObj?.today ?? '';
+  }
+  if (p.imageHistory === undefined) {
+    p.imageHistory = imagesObj?.history ?? '';
+  }
   return p;
 }
 
@@ -232,9 +239,15 @@ function toPlacePayload(data: AnyRec): AnyRec {
   };
   if (data.status !== undefined) payload.status = data.status;
   if (data.rejectReason !== undefined) payload.rejectReason = data.rejectReason;
-  // Keep the existing photos when the edit form doesn't send new ones
-  if (data.imageToday !== undefined) payload.imageToday = data.imageToday;
-  if (data.imageHistory !== undefined) payload.imageHistory = data.imageHistory;
+  // Keep or clear photos explicitly when sent from the admin form
+  if (data.imageToday !== undefined) {
+    const val = typeof data.imageToday === 'string' ? data.imageToday.trim() : data.imageToday;
+    payload.imageToday = val || null;
+  }
+  if (data.imageHistory !== undefined) {
+    const val = typeof data.imageHistory === 'string' ? data.imageHistory.trim() : data.imageHistory;
+    payload.imageHistory = val || null;
+  }
   return payload;
 }
 

@@ -1,6 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
+  ArrowUpRight,
   Calendar,
+  Clock,
   Edit3,
   Heart,
   History,
@@ -10,25 +13,63 @@ import {
   X,
 } from 'lucide-react';
 import type { Place } from '@/types';
+import { api, apiUrl, type AfishaEventDto } from '@/api';
 import { useApp } from '@/context';
 import { GradualBlur } from '@/components/effects/GradualBlur';
 import { getCategoryLabel, getMarkerIcon } from '@/lib/markers';
+import { formatDate, formatTime } from '@/utils';
+
+const AFISHA_CATEGORY_LABELS: Record<string, string> = {
+  theatre: 'Театр',
+  music: 'Музыка',
+  exhibitions: 'Выставки',
+  festivals: 'Фестивали',
+  workshops: 'Мастер-классы',
+  tours: 'Экскурсии',
+  other: 'Другое',
+};
 
 interface StoryDrawerProps {
   place: Place | null;
   open: boolean;
   onClose: () => void;
   onRouteFromMe?: (place: Place) => void;
+  placeEvents?: AfishaEventDto[];
 }
 
-export function StoryDrawer({ place, open, onClose, onRouteFromMe }: StoryDrawerProps) {
-  const {
-    currentLayer,
-    favorites,
-    toggleFavorite,
-    user,
-    openPlaceModal,
-  } = useApp();
+export function StoryDrawer({
+  place,
+  open,
+  onClose,
+  onRouteFromMe,
+  placeEvents,
+}: StoryDrawerProps) {
+  const { currentLayer, favorites, toggleFavorite, user, openPlaceModal } = useApp();
+  const navigate = useNavigate();
+
+  const [photoEra, setPhotoEra] = useState<'today' | 'history'>(currentLayer);
+  const [fetchedEvents, setFetchedEvents] = useState<AfishaEventDto[] | null>(null);
+
+  useEffect(() => {
+    setPhotoEra(currentLayer);
+  }, [currentLayer, place?.id]);
+
+  // If caller did not pass placeEvents, load published afisha events lazily for this place
+  useEffect(() => {
+    if (!open || !place || placeEvents !== undefined) return;
+    let active = true;
+    void api.afisha.list().then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        setFetchedEvents(res.data.filter((e) => e.placeId === place.id));
+      } else {
+        setFetchedEvents([]);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, place, placeEvents]);
 
   useEffect(() => {
     if (!open) return;
@@ -39,22 +80,32 @@ export function StoryDrawer({ place, open, onClose, onRouteFromMe }: StoryDrawer
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  const events = useMemo<AfishaEventDto[]>(() => {
+    if (!place) return [];
+    const list = placeEvents ?? fetchedEvents ?? [];
+    return list;
+  }, [place, placeEvents, fetchedEvents]);
+
   if (!open || !place) return null;
 
-  const isHistory = currentLayer === 'history';
   const isFav = favorites.includes(place.id);
   const canEdit =
     !!user &&
     place.type === 'user' &&
     (place.userId === user.id || user.role === 'admin' || user.role === 'moderator');
 
-  const hasTodayImg = !!place.images?.today;
-  const hasHistoryImg = !!place.images?.history;
+  const todayImg = place.images?.today ? apiUrl(place.images.today) : '';
+  const historyImg = place.images?.history ? apiUrl(place.images.history) : '';
+  const hasTodayImg = Boolean(todayImg);
+  const hasHistoryImg = Boolean(historyImg);
+  const hasBothImgs = hasTodayImg && hasHistoryImg;
   const hasAnyImg = hasTodayImg || hasHistoryImg;
-  const activeImgSrc = isHistory
-    ? place.images?.history || place.images?.today || ''
-    : place.images?.today || place.images?.history || '';
-  const useSyntheticSepia = isHistory && !hasHistoryImg && hasTodayImg;
+
+  const showingHistoryPhoto = photoEra === 'history';
+  const activeImgSrc = showingHistoryPhoto
+    ? historyImg || todayImg
+    : todayImg || historyImg;
+  const useSyntheticSepia = showingHistoryPhoto && !hasHistoryImg && hasTodayImg;
 
   return (
     <div
@@ -114,8 +165,8 @@ export function StoryDrawer({ place, open, onClose, onRouteFromMe }: StoryDrawer
                   onClose();
                   openPlaceModal(place);
                 }}
-                title="Редактировать метку"
-                aria-label="Редактировать метку"
+                title="Редактировать метку и фото"
+                aria-label="Редактировать метку и фото"
                 className="inline-flex size-10 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground transition-colors hover:border-foreground"
               >
                 <Edit3 className="size-4" aria-hidden="true" />
@@ -159,13 +210,14 @@ export function StoryDrawer({ place, open, onClose, onRouteFromMe }: StoryDrawer
             {place.title}
           </h2>
 
+          {/* Photo Block with Today / Archive switcher when both photos are uploaded */}
           <div className="mt-5">
             {hasAnyImg && activeImgSrc ? (
-              <div className="aspect-[16/10] overflow-hidden rounded-2xl border border-border bg-muted">
+              <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border border-border bg-muted">
                 <img
-                  key={`${place.id}-${currentLayer}`}
+                  key={`${place.id}-${photoEra}`}
                   src={activeImgSrc}
-                  alt={`${place.title} — ${isHistory ? 'архив' : 'сегодня'}`}
+                  alt={`${place.title} — ${showingHistoryPhoto ? 'архив' : 'сегодня'}`}
                   decoding="async"
                   style={
                     useSyntheticSepia
@@ -174,6 +226,36 @@ export function StoryDrawer({ place, open, onClose, onRouteFromMe }: StoryDrawer
                   }
                   className="size-full object-cover"
                 />
+                {hasBothImgs ? (
+                  <div className="absolute right-3 bottom-3 inline-flex rounded-full border border-white/25 bg-black/60 p-1 backdrop-blur-sm">
+                    <button
+                      type="button"
+                      onClick={() => setPhotoEra('today')}
+                      className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                        photoEra === 'today'
+                          ? 'bg-white text-foreground'
+                          : 'text-white/85 hover:text-white'
+                      }`}
+                    >
+                      Сегодня
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPhotoEra('history')}
+                      className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                        photoEra === 'history'
+                          ? 'bg-white text-foreground'
+                          : 'text-white/85 hover:text-white'
+                      }`}
+                    >
+                      Архив
+                    </button>
+                  </div>
+                ) : (
+                  <span className="absolute right-3 bottom-3 rounded-full bg-black/60 px-2.5 py-1 font-mono text-[10px] font-semibold text-white backdrop-blur-sm">
+                    {hasHistoryImg && !hasTodayImg ? 'Архивный снимок' : 'Сегодня · 2027'}
+                  </span>
+                )}
               </div>
             ) : (
               <div className="overflow-hidden rounded-2xl border border-border bg-card p-6 shadow-xs">
@@ -187,19 +269,35 @@ export function StoryDrawer({ place, open, onClose, onRouteFromMe }: StoryDrawer
                     className="size-10 opacity-90"
                   />
                 </div>
-                <div className="mt-7">
-                  <div className="font-mono text-xs text-muted-foreground">
-                    Архивный паспорт объекта
+                <div className="mt-7 flex items-end justify-between gap-3">
+                  <div>
+                    <div className="font-mono text-xs text-muted-foreground">
+                      Карточка объекта
+                    </div>
+                    <div className="mt-1 font-display text-2xl font-semibold text-foreground">
+                      {place.shortTitle || place.title}
+                    </div>
                   </div>
-                  <div className="mt-1 font-display text-2xl font-semibold text-foreground">
-                    {place.shortTitle || place.title}
-                  </div>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        openPlaceModal(place);
+                      }}
+                      className="shrink-0 cursor-pointer rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-foreground"
+                    >
+                      + Добавить фото
+                    </button>
+                  )}
                 </div>
               </div>
             )}
           </div>
 
+          {/* 3 Clean Separate Blocks: Today · Archive · Events */}
           <div className="mt-6 grid grid-cols-1 gap-3.5">
+            {/* 1. Today / Contemporary history */}
             <section
               className={`rounded-2xl border p-4 ${
                 currentLayer === 'today'
@@ -207,30 +305,26 @@ export function StoryDrawer({ place, open, onClose, onRouteFromMe }: StoryDrawer
                   : 'border-border bg-card'
               }`}
             >
-              <div className="flex items-center gap-2">
-                <Sparkles className="size-4 text-foreground" aria-hidden="true" />
-                <span className="font-mono text-xs font-bold text-foreground">
-                  Сегодня · 2027
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="size-4 text-foreground" aria-hidden="true" />
+                  <span className="font-mono text-xs font-bold text-foreground">
+                    Сегодня · 2027
+                  </span>
+                </div>
+                <span className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase">
+                  Современность
                 </span>
               </div>
 
-              {place.today?.event && (
-                <div className="mt-2.5 inline-flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground">
-                  <Calendar className="size-3.5 text-accent" aria-hidden="true" />
-                  <span>
-                    {place.today.event.title}
-                    {place.today.event.date ? ` · ${place.today.event.date}` : ''}
-                    {place.today.event.time ? ` в ${place.today.event.time}` : ''}
-                  </span>
-                </div>
-              )}
-
               <p className="mt-2.5 text-sm leading-relaxed text-foreground/90">
-                {place.today?.desc ||
-                  'Современное культурное пространство Челябинска — точка притяжения в год Культурной столицы 2027.'}
+                {place.today?.desc?.trim()
+                  ? place.today.desc
+                  : 'Современное культурное пространство Челябинска — точка притяжения для прогулок и знакомства с городом в 2027 году.'}
               </p>
             </section>
 
+            {/* 2. Archive / What was before */}
             <section
               className={`rounded-2xl border p-4 ${
                 currentLayer === 'history'
@@ -238,19 +332,106 @@ export function StoryDrawer({ place, open, onClose, onRouteFromMe }: StoryDrawer
                   : 'border-border bg-card'
               }`}
             >
-              <div className="flex items-center gap-2">
-                <History className="size-4 text-accent" aria-hidden="true" />
-                <span className="font-mono text-xs font-bold text-accent">
-                  {place.history?.period
-                    ? `Архив · ${place.history.period}`
-                    : 'Что было раньше'}
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <History className="size-4 text-accent" aria-hidden="true" />
+                  <span className="font-mono text-xs font-bold text-accent">
+                    {place.history?.period
+                      ? `Что было раньше · Архив (${place.history.period})`
+                      : 'Что было раньше · Архив'}
+                  </span>
+                </div>
               </div>
 
               <p className="mt-2.5 text-sm leading-relaxed text-foreground/90">
-                {place.history?.desc ||
-                  'Историческая справка об этом месте пополняется краеведами и жителями города.'}
+                {place.history?.desc?.trim()
+                  ? place.history.desc
+                  : 'Историческая справка об этом месте пополняется краеведами и жителями города.'}
               </p>
+            </section>
+
+            {/* 3. Dedicated Events Block (separate from Today & Archive) */}
+            <section className="rounded-2xl border border-border bg-card p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Calendar className="size-4 text-accent" aria-hidden="true" />
+                  <span className="font-mono text-xs font-bold text-foreground">
+                    Мероприятия
+                  </span>
+                  {events.length > 0 && (
+                    <span className="rounded-full bg-accent/12 px-2 py-0.5 font-mono text-[10px] font-bold text-accent tabular-nums">
+                      {events.length}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    navigate('/afisha');
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] font-semibold text-accent hover:underline"
+                >
+                  <span>Вся афиша</span>
+                  <ArrowUpRight className="size-3" aria-hidden="true" />
+                </button>
+              </div>
+
+              {events.length > 0 ? (
+                <div className="mt-3 flex flex-col gap-2.5">
+                  {events.map((ev) => (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        navigate(`/afisha?event=${encodeURIComponent(ev.id)}`);
+                      }}
+                      className="group flex w-full cursor-pointer items-start gap-3 rounded-xl border border-border bg-background/80 p-3 text-left transition-colors hover:border-foreground/45 hover:bg-background"
+                    >
+                      {ev.image && (
+                        <img
+                          src={apiUrl(ev.image)}
+                          alt=""
+                          className="size-14 shrink-0 rounded-lg border border-border object-cover"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 font-semibold text-accent tabular-nums">
+                            <Clock className="size-3" aria-hidden="true" />
+                            {formatDate(ev.date)} · {formatTime(ev.date)}
+                          </span>
+                          <span>·</span>
+                          <span>{AFISHA_CATEGORY_LABELS[ev.category] || ev.category}</span>
+                        </div>
+                        <div className="mt-1 text-sm font-bold text-foreground group-hover:text-accent">
+                          {ev.title}
+                        </div>
+                        {ev.description && (
+                          <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                            {ev.description}
+                          </p>
+                        )}
+                        <div className="mt-1.5 flex items-center justify-between text-[11px]">
+                          <span className="font-mono font-semibold text-foreground/80">
+                            {ev.price || 'Вход свободный'}
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 font-semibold text-accent">
+                            Подробнее
+                            <ArrowUpRight className="size-3" aria-hidden="true" />
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+                  Ближайших мероприятий на этой площадке пока нет. Новые события появляются здесь
+                  автоматически после публикации в афише.
+                </p>
+              )}
             </section>
           </div>
         </div>

@@ -33,6 +33,7 @@ export type PlaceCategory =
 
 export interface Place {
   id: string;
+  dbId?: number;
   type: 'system' | 'user';
   category: PlaceCategory | string;
   title: string;

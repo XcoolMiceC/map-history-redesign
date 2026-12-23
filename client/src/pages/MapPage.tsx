@@ -1,10 +1,12 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Map, ObjectManager, Placemark, Polyline, YMaps, ZoomControl } from '@pbe/react-yandex-maps';
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
+  ArrowUpRight,
   BookOpen,
+  Calendar,
   Car,
   ChevronDown,
   ChevronLeft,
@@ -12,9 +14,11 @@ import {
   Clock,
   Compass,
   Crosshair,
+  Edit3,
   Footprints,
   Heart,
   HelpCircle,
+  History,
   Layers,
   List,
   Loader2,
@@ -30,8 +34,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/context';
 import type { LayerKey, Place, Route as CulturalRoute } from '@/types';
-import { api, STATIC_ROUTES, type CulturalRouteDto } from '@/api';
-import { LocalStorage, showToast } from '@/utils';
+import { api, STATIC_ROUTES, type AfishaEventDto, type CulturalRouteDto } from '@/api';
+import { formatDate, formatTime, LocalStorage, showToast } from '@/utils';
 import { getMarkerIcon, MAP_FILTERS } from '@/lib/markers';
 import {
   buildNativeRoute,
@@ -275,8 +279,11 @@ export function MapPage() {
   } = useApp();
 
   const location = useLocation();
+  const navigate = useNavigate();
   const reduced = useReducedMotion();
   const isDesktop = useIsDesktop();
+
+  const [afishaEvents, setAfishaEvents] = useState<AfishaEventDto[]>([]);
 
   const [search, setSearch] = useState('');
   const [mapInstance, setMapInstance] = useState<YMapsMapInstance | null>(null);
@@ -343,8 +350,34 @@ export function MapPage() {
     [places, currentPlaceId],
   );
 
+  const eventsByPlaceId = useMemo<Record<string, AfishaEventDto[]>>(() => {
+    const grouped: Record<string, AfishaEventDto[]> = {};
+    for (const ev of afishaEvents) {
+      if (!ev.placeId) continue;
+      if (!grouped[ev.placeId]) grouped[ev.placeId] = [];
+      grouped[ev.placeId].push(ev);
+    }
+    return grouped;
+  }, [afishaEvents]);
+
+  const currentPlaceEvents = useMemo<AfishaEventDto[]>(
+    () => (currentPlace ? eventsByPlaceId[currentPlace.id] ?? [] : []),
+    [currentPlace, eventsByPlaceId],
+  );
+
   const isHistory = currentLayer === 'history';
   const activeColor = isHistory ? '#b3261e' : '#1c1a17';
+
+  // Load published afisha events so each place card shows its own Events block
+  useEffect(() => {
+    let active = true;
+    void api.afisha.list().then((res) => {
+      if (active && res.ok) setAfishaEvents(res.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Load all published curated routes
   useEffect(() => {
@@ -1068,10 +1101,92 @@ export function MapPage() {
                 <span>{currentPlace.address}</span>
               </div>
 
-              <p className="mt-3 text-[13.5px] leading-relaxed text-foreground/85">
-                {layerData?.desc ||
-                  'Откройте историю места, чтобы узнать больше об этой точке Челябинска.'}
-              </p>
+              {/* Clean 3-part place summary: Today · Archive · Separate Events */}
+              <div className="mt-3.5 flex flex-col gap-2.5">
+                <div
+                  className={`rounded-2xl border p-3 ${
+                    !isHistory ? 'border-foreground/35 bg-background/90' : 'border-border bg-background/60'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-bold text-foreground">
+                    <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>Сегодня · 2027</span>
+                  </div>
+                  <p className="mt-1.5 line-clamp-3 text-[12.5px] leading-relaxed text-foreground/85">
+                    {currentPlace.today?.desc?.trim() ||
+                      'Современное культурное пространство Челябинска.'}
+                  </p>
+                </div>
+
+                <div
+                  className={`rounded-2xl border p-3 ${
+                    isHistory ? 'border-accent/45 bg-background/90' : 'border-border bg-background/60'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-bold text-accent">
+                    <History className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {currentPlace.history?.period
+                        ? `Что было раньше · ${currentPlace.history.period}`
+                        : 'Что было раньше · Архив'}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 line-clamp-3 text-[12.5px] leading-relaxed text-foreground/85">
+                    {currentPlace.history?.desc?.trim() ||
+                      'Историческая справка об этом месте пополняется.'}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-border bg-background/75 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-bold text-foreground">
+                      <Calendar className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+                      <span>Мероприятия</span>
+                      {currentPlaceEvents.length > 0 && (
+                        <span className="rounded-full bg-accent/12 px-1.5 py-0.5 text-[10px] text-accent tabular-nums">
+                          {currentPlaceEvents.length}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/afisha')}
+                      className="inline-flex cursor-pointer items-center gap-0.5 font-mono text-[10px] font-semibold text-accent hover:underline"
+                    >
+                      <span>Афиша</span>
+                      <ArrowUpRight className="size-3" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  {currentPlaceEvents.length > 0 ? (
+                    <div className="mt-2 flex flex-col gap-1.5">
+                      {currentPlaceEvents.slice(0, 2).map((ev) => (
+                        <button
+                          key={ev.id}
+                          type="button"
+                          onClick={() => navigate(`/afisha?event=${encodeURIComponent(ev.id)}`)}
+                          className="group flex w-full cursor-pointer items-start justify-between gap-2 rounded-xl border border-border bg-card px-2.5 py-2 text-left transition-colors hover:border-foreground/45"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-bold text-foreground group-hover:text-accent">
+                              {ev.title}
+                            </div>
+                            <div className="mt-0.5 font-mono text-[10px] text-muted-foreground tabular-nums">
+                              {formatDate(ev.date)} · {formatTime(ev.date)}
+                              {ev.price ? ` · ${ev.price}` : ''}
+                            </div>
+                          </div>
+                          <ArrowUpRight className="mt-0.5 size-3.5 shrink-0 text-muted-foreground group-hover:text-accent" />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+                      Ближайших событий на этой площадке пока нет.
+                    </p>
+                  )}
+                </div>
+              </div>
 
               {/* Active Navigation Telemetry Block (Route from User Location) */}
               {isNavigatingToCurrent && (
@@ -1192,6 +1307,22 @@ export function MapPage() {
                     <BookOpen className="size-3.5" aria-hidden="true" />
                     <span>Читать историю</span>
                   </button>
+
+                  {user &&
+                    currentPlace.type === 'user' &&
+                    (currentPlace.userId === user.id ||
+                      user.role === 'admin' ||
+                      user.role === 'moderator') && (
+                      <button
+                        type="button"
+                        onClick={() => openPlaceModal(currentPlace)}
+                        title="Редактировать метку и загрузить фото"
+                        aria-label="Редактировать метку и загрузить фото"
+                        className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border border-border bg-background text-foreground transition-colors hover:border-foreground"
+                      >
+                        <Edit3 className="size-4" aria-hidden="true" />
+                      </button>
+                    )}
 
                   <button
                     type="button"
@@ -1575,9 +1706,70 @@ export function MapPage() {
                         <div className="mt-1 font-mono text-[11px] text-muted-foreground">
                           {currentPlace.address}
                         </div>
-                        <p className="mt-2 text-xs leading-relaxed text-foreground/85">
-                          {layerData?.desc || ''}
-                        </p>
+
+                        <div className="mt-2.5 flex flex-col gap-2">
+                          <div className="rounded-xl border border-border bg-background/85 p-2.5">
+                            <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold text-foreground">
+                              <Sparkles className="size-3" />
+                              <span>Сегодня · 2027</span>
+                            </div>
+                            <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-foreground/85">
+                              {currentPlace.today?.desc?.trim() ||
+                                'Современное культурное пространство Челябинска.'}
+                            </p>
+                          </div>
+
+                          <div className="rounded-xl border border-border bg-background/85 p-2.5">
+                            <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold text-accent">
+                              <History className="size-3" />
+                              <span>Что было раньше · Архив</span>
+                            </div>
+                            <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-foreground/85">
+                              {currentPlace.history?.desc?.trim() ||
+                                'Историческая справка об этом месте пополняется.'}
+                            </p>
+                          </div>
+
+                          <div className="rounded-xl border border-border bg-background/85 p-2.5">
+                            <div className="flex items-center justify-between gap-2 font-mono text-[10px] font-bold text-foreground">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Calendar className="size-3 text-accent" />
+                                <span>
+                                  Мероприятия
+                                  {currentPlaceEvents.length > 0 ? ` (${currentPlaceEvents.length})` : ''}
+                                </span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => navigate('/afisha')}
+                                className="cursor-pointer text-accent hover:underline"
+                              >
+                                Афиша →
+                              </button>
+                            </div>
+                            {currentPlaceEvents.length > 0 ? (
+                              <div className="mt-1.5 flex flex-col gap-1">
+                                {currentPlaceEvents.slice(0, 2).map((ev) => (
+                                  <button
+                                    key={ev.id}
+                                    type="button"
+                                    onClick={() => navigate(`/afisha?event=${encodeURIComponent(ev.id)}`)}
+                                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-card px-2 py-1.5 text-left text-xs"
+                                  >
+                                    <span className="truncate font-semibold text-foreground">{ev.title}</span>
+                                    <span className="shrink-0 font-mono text-[10px] text-accent tabular-nums">
+                                      {formatDate(ev.date)}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="mt-1 text-[11px] text-muted-foreground">
+                                Ближайших событий на этой площадке пока нет.
+                              </p>
+                            )}
+                          </div>
+                        </div>
                       </div>
 
                       {isNavigatingToCurrent && navRouteResult && navRouteResult.distanceMeters > 0 && (
@@ -1762,6 +1954,7 @@ export function MapPage() {
               open={storyOpen}
               onClose={() => setStoryOpen(false)}
               onRouteFromMe={(place) => startRouteFromMyLocation(place)}
+              placeEvents={currentPlaceEvents}
             />
           </Suspense>
         )}
