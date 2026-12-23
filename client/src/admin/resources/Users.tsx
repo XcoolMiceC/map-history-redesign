@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Create,
   DateField,
   Datagrid,
   Edit,
@@ -11,6 +12,8 @@ import {
   TextField,
   TextInput,
   Toolbar,
+  email,
+  minLength,
   required,
   useNotify,
   useRecordContext,
@@ -96,7 +99,9 @@ export const UserList = () => (
     empty={
       <AdminEmpty
         title="Пользователи не найдены"
-        description="Попробуйте сбросить фильтры поиска или дождитесь новых регистраций."
+        description="Добавьте пользователя или сбросьте фильтры поиска."
+        canCreate
+        createLabel="Добавить пользователя"
       />
     }
   >
@@ -116,17 +121,39 @@ export const UserList = () => (
           />
         )}
       />
-      <DateField source="created_at" label="Дата регистрации" showTime />
+      <DateField source="created_at" label="Дата регистрации" locales="ru-RU" showTime />
     </Datagrid>
   </List>
+);
+
+const UserFields = () => (
+  <>
+    <TextInput source="name" label="Имя" validate={required()} fullWidth />
+    <TextInput source="email" label="Email" type="email" validate={[required(), email()]} fullWidth />
+    <SelectInput source="role" label="Роль" choices={roleChoices} validate={required()} fullWidth />
+  </>
+);
+
+export const UserCreate = () => (
+  <Create title="Добавить пользователя" redirect="list">
+    <SimpleForm warnWhenUnsavedChanges defaultValues={{ role: 'user' }} sx={{ maxWidth: 640 }}>
+      <UserFields />
+      <TextInput
+        source="password"
+        label="Пароль"
+        type="password"
+        autoComplete="new-password"
+        validate={[required(), minLength(6)]}
+        fullWidth
+      />
+    </SimpleForm>
+  </Create>
 );
 
 export const UserEdit = () => (
   <Edit title="Редактирование пользователя" mutationMode="pessimistic" redirect="list">
     <SimpleForm warnWhenUnsavedChanges toolbar={<UserEditToolbar />} sx={{ maxWidth: 640 }}>
-      <TextInput source="name" label="Имя" validate={required()} fullWidth />
-      <TextInput source="email" label="Email" type="email" validate={required()} fullWidth />
-      <SelectInput source="role" label="Роль" choices={roleChoices} validate={required()} fullWidth />
+      <UserFields />
     </SimpleForm>
   </Edit>
 );

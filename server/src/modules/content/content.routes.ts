@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
 import type { RoleGuards } from '../../security/roles.js';
@@ -55,6 +56,7 @@ function formatStaticRoute(r: (typeof staticRoutes)[number]) {
 
 function formatAfisha(e: {
   id: number;
+  updatedAt: Date;
   title: string;
   description: string;
   venue: string;
@@ -68,6 +70,7 @@ function formatAfisha(e: {
   return {
     id: `evt-${e.id}`,
     dbId: e.id,
+    updatedAt: e.updatedAt.toISOString(),
     title: e.title,
     description: e.description,
     venue: e.venue,
@@ -84,6 +87,7 @@ function formatAfisha(e: {
 
 function formatRoute(r: {
   id: number;
+  updatedAt: Date;
   slug: string;
   title: string;
   audience: string;
@@ -103,6 +107,7 @@ function formatRoute(r: {
   return {
     id: r.slug,
     dbId: r.id,
+    updatedAt: r.updatedAt.toISOString(),
     slug: r.slug,
     title: r.title,
     audience: r.audience,
@@ -328,7 +333,7 @@ export async function contentAdminRoutes(
     const d = parsed.data;
     try {
       const created = await service.createRoute({
-        slug: d.slug,
+        slug: d.slug ?? `route-${randomUUID()}`,
         title: d.title,
         audience: d.audience,
         description: d.description,

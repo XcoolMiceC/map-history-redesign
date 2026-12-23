@@ -49,7 +49,8 @@ export const routeCreateSchema = z.object({
     .trim()
     .min(1, 'Slug обязателен')
     .max(120)
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'slug: только латиница, цифры и дефисы'),
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'slug: только латиница, цифры и дефисы')
+    .optional(),
   title: z.string().trim().min(1, 'Название обязательно').max(300),
   audience: z.string().max(200).default(''),
   description: z.string().max(5000).default(''),

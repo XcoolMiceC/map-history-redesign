@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  EditButton,
   TopToolbar,
   useNotify,
   useRedirect,
@@ -135,6 +136,7 @@ export const PlaceShowActions = () => {
 
   return (
     <TopToolbar sx={{ width: '100%', alignItems: 'center', gap: 1 }}>
+      <EditButton resource="places" record={record} label="Редактировать метку" />
       {pending && <ModerationButtons redirectToList />}
       <Button
         variant="outlined"

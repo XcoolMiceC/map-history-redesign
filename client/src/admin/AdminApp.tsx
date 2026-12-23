@@ -5,12 +5,14 @@ import { CalendarDays, Inbox, MapPin, Route as RouteIcon, Users } from 'lucide-r
 import './admin.css';
 import { authProvider } from './authProvider';
 import { dataProvider } from './dataProvider';
-import { UserList, UserEdit } from './resources/Users';
-import { PlaceList, PlaceEdit, PlaceShow } from './resources/Places';
+import { UserList, UserCreate, UserEdit } from './resources/Users';
+import { PlaceList, PlaceCreate, PlaceEdit, PlaceShow } from './resources/Places';
 import { QueueList, QueueShow } from './resources/Queue';
 import { AfishaList, AfishaCreate, AfishaEdit } from './resources/Afisha';
 import { RouteList, RouteCreate, RouteEdit } from './resources/Routes';
 import { adminTheme } from './theme';
+import { AdminLayout } from './AdminLayout';
+import { Dashboard } from './Dashboard';
 
 const QueueIcon = () => <Inbox size={19} />;
 const PlacesIcon = () => <MapPin size={19} />;
@@ -195,6 +197,8 @@ export function AdminApp({ basename = '/admin' }: { basename?: string }) {
   return (
     <Admin
       basename={basename}
+      layout={AdminLayout}
+      dashboard={Dashboard}
       requireAuth
       disableTelemetry
       dataProvider={dataProvider}
@@ -213,6 +217,7 @@ export function AdminApp({ basename = '/admin' }: { basename?: string }) {
       <Resource
         name="places"
         list={PlaceList}
+        create={PlaceCreate}
         edit={PlaceEdit}
         show={PlaceShow}
         icon={PlacesIcon}
@@ -221,6 +226,7 @@ export function AdminApp({ basename = '/admin' }: { basename?: string }) {
       <Resource
         name="users"
         list={UserList}
+        create={UserCreate}
         edit={UserEdit}
         icon={UsersIcon}
         options={{ label: 'Пользователи' }}

@@ -35,7 +35,6 @@ import {
   formatDurationRu,
   optimizeRouteStops,
   reverseGeocodeLabel,
-  slugifyRu,
   type LatLon,
   type NativeRouteResult,
   type RoutingMode,
@@ -112,8 +111,6 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
   const redirect = useRedirect();
   const isEdit = Boolean(record?.dbId);
 
-  const [slug, setSlug] = useState(record?.slug ?? '');
-  const [slugTouched, setSlugTouched] = useState(isEdit);
   const [title, setTitle] = useState(record?.title ?? '');
   const [audience, setAudience] = useState(record?.audience ?? '');
   const [description, setDescription] = useState(record?.description ?? '');
@@ -337,20 +334,9 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
     });
   }, []);
 
-  const handleTitleChange = (val: string) => {
-    setTitle(val);
-    if (!slugTouched && !isEdit) {
-      setSlug(slugifyRu(val));
-    }
-  };
-
   const handleSave = useCallback(async () => {
     setError('');
     if (!title.trim()) return setError('Укажите название маршрута');
-    if (!slug.trim()) return setError('Укажите slug (латиница, цифры, дефисы)');
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug.trim())) {
-      return setError('Slug: только латиница, цифры и дефисы (например: historic-center)');
-    }
     if (stops.length === 0) return setError('Добавьте хотя бы одну остановку (кликом по карте или из списка мест)');
     for (const s of stops) {
       if (!s.title.trim()) return setError('У всех остановок должно быть название');
@@ -359,7 +345,6 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
 
     setSaving(true);
     const payload = {
-      slug: slug.trim(),
       title: title.trim(),
       audience: audience.trim(),
       description: description.trim(),
@@ -397,7 +382,7 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
     } finally {
       setSaving(false);
     }
-  }, [slug, title, audience, description, duration, budget, status, stops, isEdit, record, notify, redirect]);
+  }, [title, audience, description, duration, budget, status, stops, isEdit, record, notify, redirect]);
 
   const handleDelete = useCallback(async () => {
     if (!isEdit || !record?.dbId) return;
@@ -451,25 +436,10 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
           <input
             type="text"
             value={title}
-            onChange={(e) => handleTitleChange(e.target.value)}
+            onChange={(e) => setTitle(e.target.value)}
             placeholder="Например: Исторический центр за 2 часа"
             style={{ ...inputStyle, marginTop: 4 }}
             required
-          />
-        </label>
-
-        <label style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
-          Slug (URL) *
-          <input
-            type="text"
-            value={slug}
-            onChange={(e) => {
-              setSlugTouched(true);
-              setSlug(e.target.value.toLowerCase());
-            }}
-            style={{ ...inputStyle, marginTop: 4, fontFamily: 'monospace' }}
-            required
-            placeholder="historic-center"
           />
         </label>
 
@@ -494,9 +464,9 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
                   padding: '3px 9px',
                   borderRadius: 999,
                   fontSize: 11.5,
-                  border: audience === preset ? '1px solid #4f46e5' : '1px solid #cbd5e1',
-                  background: audience === preset ? '#eef2ff' : '#f8fafc',
-                  color: audience === preset ? '#4f46e5' : '#475569',
+                  border: audience === preset ? '1px solid #236e40' : '1px solid #cbd5e1',
+                  background: audience === preset ? '#eaf3ea' : '#f8fafc',
+                  color: audience === preset ? '#236e40' : '#475569',
                   cursor: 'pointer',
                 }}
               >
@@ -575,9 +545,9 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
                   gap: 5,
                   padding: '4px 10px',
                   borderRadius: 999,
-                  border: '1px solid #4f46e5',
-                  background: '#eef2ff',
-                  color: '#4f46e5',
+                  border: '1px solid #236e40',
+                  background: '#eaf3ea',
+                  color: '#236e40',
                   fontSize: 11.5,
                   fontWeight: 600,
                   cursor: 'pointer',
@@ -600,7 +570,7 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
                 setPlaceQuery(e.target.value);
                 setPlaceMenuOpen(true);
               }}
-              placeholder="+ Добавить остановку из меток карты…"
+              placeholder="Поиск по названию или адресу"
               style={inputStyle}
             />
             {placeMenuOpen && filteredPlaces.length > 0 && (
@@ -651,22 +621,7 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
           </div>
 
           {/* Stops list */}
-          {stops.length === 0 ? (
-            <div
-              style={{
-                border: '1px dashed #cbd5e1',
-                borderRadius: 10,
-                padding: 16,
-                textAlign: 'center',
-                fontSize: 12.5,
-                color: '#64748b',
-                background: '#f8fafc',
-              }}
-            >
-              Выберите метку из списка выше или кликните в любое место на карте справа, чтобы
-              добавить первую остановку.
-            </div>
-          ) : (
+          {stops.length > 0 && (
             <div
               style={{
                 display: 'flex',
@@ -807,8 +762,8 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
           )}
 
           <div style={{ marginTop: 8, fontSize: 12, color: '#64748b' }}>
-            Клик по карте добавляет новую остановку. Любую метку можно перетащить мышкой — линия
-            маршрута перестроится автоматически.
+            {stops.length ? 'Перетащите точку на карте, чтобы изменить маршрут.'
+              : 'Выберите первую остановку в списке или на карте.'}
           </div>
         </div>
 
@@ -836,7 +791,7 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
             style={{
               flex: 1,
               padding: '10px 18px',
-              background: '#4f46e5',
+              background: '#236e40',
               color: '#fff',
               border: 'none',
               borderRadius: 10,
@@ -1066,9 +1021,9 @@ function RouteEditor({ record }: { record?: CulturalRouteDto }) {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <RouteIcon size={15} color="#4f46e5" />
+              <RouteIcon size={15} color="#236e40" />
               {routing ? (
-                <span style={{ color: '#4f46e5', fontWeight: 600 }}>
+                <span style={{ color: '#236e40', fontWeight: 600 }}>
                   Прокладываем маршрут по улицам…
                 </span>
               ) : routeResult ? (
@@ -1125,7 +1080,7 @@ const routeFilters = [
     source="search"
     label="Поиск"
     alwaysOn
-    placeholder="Название, slug или аудитория"
+    placeholder="Название или аудитория"
   />,
   <SelectInput
     key="status"
@@ -1155,7 +1110,6 @@ export const RouteList = () => (
   >
     <Datagrid rowClick="edit" bulkActionButtons={false}>
       <TextField source="title" label="Название" />
-      <TextField source="slug" label="Slug" />
       <TextField source="audience" label="Аудитория" emptyText="—" />
       <TextField source="duration" label="Длительность" emptyText="—" />
       <FunctionField

@@ -36,8 +36,8 @@ export function AdminEmpty({
             width: 56,
             height: 56,
             borderRadius: '16px',
-            bgcolor: '#eef2ff',
-            color: '#4f46e5',
+            bgcolor: '#eaf3ea',
+            color: '#236e40',
             display: 'grid',
             placeItems: 'center',
           }}

@@ -115,7 +115,7 @@ export function makePlacesService(prisma: PrismaClient) {
       return prisma.userPlace.findUnique({ where: { id }, include: { user: { select: { name: true, email: true } } } });
     },
 
-    async create(userId: number, data: PlacePayload) {
+    async create(userId: number, data: PlacePayload, status: 'pending' | 'approved' = 'pending') {
       const place = await prisma.userPlace.create({
         data: {
           userId,
@@ -129,7 +129,8 @@ export function makePlacesService(prisma: PrismaClient) {
           descriptionHistory: data.descriptionHistory,
           imageToday: data.imageToday ?? null,
           imageHistory: data.imageHistory ?? null,
-          status: 'pending', // statusForSubmission
+          status,
+          moderatedAt: status === 'approved' ? new Date() : null,
         },
         include: { user: { select: { name: true, email: true } } },
       });

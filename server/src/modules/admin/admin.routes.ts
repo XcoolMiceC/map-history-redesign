@@ -1,7 +1,9 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { RoleGuards } from '../../security/roles.js';
 import type { TokenService } from '../../security/token.js';
-import { updateUserSchema, roleSchema, listUsersSchema, ROLE_VALUES } from './admin.schemas.js';
+import { createUserSchema, updateUserSchema, roleSchema, listUsersSchema, ROLE_VALUES } from './admin.schemas.js';
+import { AuthError, makeAuthService } from '../auth/auth.service.js';
+import { getOverview, searchAdmin } from './overview.js';
 import { systemPlaces } from '../places/staticData.js';
 import { formatUserPlace } from '../places/places.service.js';
 import type { PrismaClient } from '@prisma/client';
@@ -14,6 +16,19 @@ export async function adminRoutes(
 ) {
   const { requireAdmin } = opts.roles;
   const { prisma, tokens } = opts;
+  const auth = makeAuthService(prisma, tokens);
+
+  app.get('/overview', { preHandler: opts.roles.requireModerator }, async (req) => {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId! }, select: { role: true } });
+    return getOverview(prisma, user.role === 'admin');
+  });
+
+  app.get<{ Querystring: { q?: string } }>('/search', { preHandler: opts.roles.requireModerator }, async (req) => {
+    const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+    if (!query) return [];
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.userId! }, select: { role: true } });
+    return searchAdmin(prisma, query, user.role === 'admin');
+  });
 
   // GET /<apiPrefix>/stats — dashboard numbers for the admin UI.
   app.get('/stats', { preHandler: requireAdmin }, async (req) => {
@@ -102,6 +117,22 @@ export async function adminRoutes(
       })),
       total,
     };
+  });
+
+  app.post('/users', { preHandler: requireAdmin }, async (req, reply) => {
+    const parsed = createUserSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Некорректные данные' });
+    }
+    const { email, password, name, role } = parsed.data;
+    try {
+      const user = await auth.createUser(email, password, name, role);
+      const { createdAt, ...record } = user;
+      return reply.status(201).send({ data: { ...record, created_at: createdAt.toISOString() } });
+    } catch (error) {
+      if (error instanceof AuthError) return reply.status(409).send({ error: error.message });
+      throw error;
+    }
   });
 
   // GET /<apiPrefix>/users/:id — single user details for react-admin Edit view

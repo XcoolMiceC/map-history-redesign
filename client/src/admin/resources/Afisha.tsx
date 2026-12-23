@@ -17,8 +17,8 @@ import {
   useInput,
   useNotify,
 } from 'react-admin';
-import { useFormContext, useWatch } from 'react-hook-form';
-import { Box, Chip, Stack, Typography } from '@mui/material';
+import { useController, useFormContext, useWatch } from 'react-hook-form';
+import { Box, Button, Chip, Stack, Typography } from '@mui/material';
 import { Map, Placemark, YMaps, ZoomControl } from '@pbe/react-yandex-maps';
 import { Crosshair, ImagePlus, Link2, MapPin, Trash2, X } from 'lucide-react';
 import { api, type AfishaEventDto } from '../../api';
@@ -101,12 +101,14 @@ function VenueInput({
   allPlaces,
   onSelectPlace,
   onUnlinkPlace,
+  onTypeVenue,
 }: {
   source: string;
   label?: string;
   allPlaces: PlaceChoice[];
   onSelectPlace: (place: PlaceChoice) => void;
   onUnlinkPlace: () => void;
+  onTypeVenue: () => void;
 }) {
   const { field, fieldState } = useInput({ source, label });
   const { setValue } = useFormContext();
@@ -135,6 +137,7 @@ function VenueInput({
   return (
     <div style={{ position: 'relative', width: '100%', marginBottom: 16 }}>
       <label
+        htmlFor={source}
         style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 }}
       >
         {label}
@@ -142,9 +145,10 @@ function VenueInput({
       <div style={{ position: 'relative' }}>
         <input
           {...field}
+          id={source}
           value={field.value ?? ''}
           type="text"
-          placeholder="Введите название площадки или выберите точку на карте справа…"
+          placeholder="Введите адрес или выберите площадку на карте"
           style={{
             width: '100%',
             boxSizing: 'border-box',
@@ -155,6 +159,7 @@ function VenueInput({
             background: '#fff',
           }}
           onChange={(e) => {
+            onTypeVenue();
             field.onChange(e.target.value);
             setOpen(true);
             if (placeIdValue) {
@@ -197,7 +202,7 @@ function VenueInput({
                   padding: '8px 10px',
                   border: 'none',
                   borderRadius: 8,
-                  background: placeIdValue === p.id ? '#eef2ff' : 'transparent',
+                  background: placeIdValue === p.id ? '#eaf3ea' : 'transparent',
                   cursor: 'pointer',
                 }}
                 onMouseDown={(e) => e.preventDefault()}
@@ -238,7 +243,8 @@ function VenueInput({
           </span>
           <button
             type="button"
-            title="Отвязать от метки карты"
+            title="Отвязать событие от метки"
+            aria-label="Отвязать событие от метки"
             onClick={onUnlinkPlace}
             style={{
               display: 'inline-flex',
@@ -253,12 +259,7 @@ function VenueInput({
             <X size={13} />
           </button>
         </div>
-      ) : (
-        <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
-          Нажмите на метку на карте справа или выберите площадку из списка, чтобы в афише появилась
-          кнопка «Показать на карте».
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -340,9 +341,9 @@ function ImageUploadInput({ source, label }: { source: string; label?: string })
             gap: 6,
             padding: '10px 14px',
             borderRadius: 10,
-            border: '1px solid #4f46e5',
-            background: '#eef2ff',
-            color: '#4f46e5',
+            border: '1px solid #236e40',
+            background: '#eaf3ea',
+            color: '#236e40',
             fontWeight: 600,
             fontSize: 13,
             cursor: uploading ? 'wait' : 'pointer',
@@ -409,11 +410,13 @@ function AfishaLocationMap({
   customCoords,
   onSelectPlace,
   onPickCoords,
+  onClearLocation,
 }: {
   allPlaces: PlaceChoice[];
   customCoords: LatLon | null;
   onSelectPlace: (place: PlaceChoice) => void;
   onPickCoords: (coords: LatLon) => void;
+  onClearLocation: () => void;
 }) {
   const placeIdValue = useWatch({ name: 'placeId' }) as string | null | undefined;
   const venueValue = (useWatch({ name: 'venue' }) as string | undefined) ?? '';
@@ -487,9 +490,14 @@ function AfishaLocationMap({
             Карта места проведения
           </Typography>
           <Typography variant="caption" sx={{ color: '#64748b' }}>
-            Нажмите на метку города для привязки или кликните по карте для подстановки адреса
+            Синие метки — площадки города. Красная или фиолетовая точка — место события.
           </Typography>
         </div>
+        {(placeIdValue || customCoords) && (
+          <Button size="small" type="button" onClick={onClearLocation} startIcon={<X size={14} />}>
+            Убрать точку события
+          </Button>
+        )}
         {(linkedPlace || customCoords) && (
           <button
             type="button"
@@ -536,8 +544,8 @@ function AfishaLocationMap({
                   fontSize: 12,
                   fontWeight: 600,
                   cursor: 'pointer',
-                  border: active ? '1px solid #4f46e5' : '1px solid #cbd5e1',
-                  background: active ? '#4f46e5' : '#f8fafc',
+                  border: active ? '1px solid #236e40' : '1px solid #cbd5e1',
+                  background: active ? '#236e40' : '#f8fafc',
                   color: active ? '#fff' : '#334155',
                 }}
               >
@@ -590,7 +598,10 @@ function AfishaLocationMap({
                       ? 'islands#redDotIconWithCaption'
                       : 'islands#blueCircleDotIconWithCaption',
                   }}
-                  onClick={() => onSelectPlace(p)}
+                  onClick={(event: ymaps.IEvent) => {
+                    event.stopPropagation();
+                    onSelectPlace(p);
+                  }}
                 />
               );
             })}
@@ -657,9 +668,9 @@ function AfishaLocationMap({
                   style={{
                     padding: '4px 10px',
                     borderRadius: 999,
-                    border: '1px solid #4f46e5',
-                    background: '#eef2ff',
-                    color: '#4f46e5',
+                    border: '1px solid #236e40',
+                    background: '#eaf3ea',
+                    color: '#236e40',
                     fontSize: 11.5,
                     fontWeight: 600,
                     cursor: 'pointer',
@@ -687,6 +698,7 @@ function AfishaLocationMap({
 
 function AfishaFormFields() {
   const { setValue } = useFormContext();
+  useController({ name: 'placeId', defaultValue: null });
   const [allPlaces, setAllPlaces] = useState<PlaceChoice[]>([]);
   const [customCoords, setCustomCoords] = useState<LatLon | null>(null);
   const geocodeSeqRef = useRef(0);
@@ -709,6 +721,7 @@ function AfishaFormFields() {
 
   const handleSelectPlace = useCallback(
     (place: PlaceChoice) => {
+      geocodeSeqRef.current += 1;
       setCustomCoords(null);
       setValue('venue', place.shortTitle || place.title, { shouldDirty: true, shouldValidate: true });
       setValue('placeId', place.id, { shouldDirty: true });
@@ -717,13 +730,17 @@ function AfishaFormFields() {
   );
 
   const handleUnlinkPlace = useCallback(() => {
+    geocodeSeqRef.current += 1;
+    setCustomCoords(null);
     setValue('placeId', null, { shouldDirty: true });
+    setValue('venue', '', { shouldDirty: true, shouldValidate: true });
   }, [setValue]);
 
   const handlePickCoords = useCallback(
     (coords: LatLon) => {
       setCustomCoords(coords);
       setValue('placeId', null, { shouldDirty: true });
+      setValue('venue', '', { shouldDirty: true });
       const seq = ++geocodeSeqRef.current;
       void reverseGeocodeLabel(coords[0], coords[1]).then((label) => {
         if (seq !== geocodeSeqRef.current) return;
@@ -762,8 +779,8 @@ function AfishaFormFields() {
           allPlaces={allPlaces}
           onSelectPlace={handleSelectPlace}
           onUnlinkPlace={handleUnlinkPlace}
+          onTypeVenue={() => { geocodeSeqRef.current += 1; }}
         />
-        <TextInput source="placeId" label="placeId" sx={{ display: 'none' }} />
 
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ width: '100%' }}>
           <SelectInput
@@ -813,6 +830,7 @@ function AfishaFormFields() {
         customCoords={customCoords}
         onSelectPlace={handleSelectPlace}
         onPickCoords={handlePickCoords}
+        onClearLocation={handleUnlinkPlace}
       />
     </Box>
   );

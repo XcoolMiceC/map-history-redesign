@@ -178,6 +178,15 @@ export async function placesModeratorRoutes(
     return { data: rows.map(formatUserPlace), total };
   });
 
+  app.post('/places', { preHandler: requireModerator }, async (req, reply) => {
+    const parsed = createPlaceSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Некорректные данные' });
+    }
+    const place = await service.create(req.userId!, parsed.data, 'approved');
+    return reply.status(201).send({ success: true, place: formatUserPlace(place) });
+  });
+
   // GET /<apiPrefix>/places/:id
   app.get<IdParams>('/places/:id', { preHandler: requireModerator }, async (req, reply) => {
     const dbId = parseDbId(req.params.id);
@@ -197,7 +206,11 @@ export async function placesModeratorRoutes(
     try {
       const place = await service.getByIdAny(dbId);
       if (!place) return reply.status(404).send({ error: 'Метка не найдена' });
-      const ok = await service.moderatorUpdate(dbId, place.userId, parsed.data);
+      const { status, ...fields } = parsed.data;
+      const ok = await service.moderatorUpdate(dbId, place.userId, {
+        ...fields,
+        status: status === place.status ? undefined : status,
+      });
       if (!ok) return reply.status(404).send({ error: 'Метка не найдена' });
       const updated = await service.getByIdAny(dbId);
       return reply.send({ success: true, place: formatUserPlace(updated!) });

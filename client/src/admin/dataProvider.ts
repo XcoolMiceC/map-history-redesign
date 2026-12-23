@@ -197,8 +197,8 @@ function toPlacePayload(data: AnyRec): AnyRec {
     title: data.title,
     shortTitle: data.shortTitle ?? data.short_title,
     address: data.address,
-    lat: Number(data.lat),
-    lon: Number(data.lon),
+    lat: data.lat == null ? data.lat : Number(data.lat),
+    lon: data.lon == null ? data.lon : Number(data.lon),
     category: data.category,
     descriptionToday: data.descriptionToday ?? '',
     descriptionHistory: data.descriptionHistory ?? '',
@@ -398,7 +398,7 @@ const impl = {
     const record = (json.event || json.route || json.place || json.data || json) as AnyRec;
     if (resource === 'afisha') return { data: normalizeAfisha(record) as Rec };
     if (resource === 'routes') return { data: normalizeRoute(record) as Rec };
-    return { data: record as Rec };
+    return { data: (isPlaceResource(resource) ? normalizePlace(record) : record) as Rec };
   },
 
   delete: async (resource: string, params: DeleteP) => {

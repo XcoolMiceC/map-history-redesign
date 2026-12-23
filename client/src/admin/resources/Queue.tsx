@@ -1,6 +1,7 @@
 import {
   DateField,
   Datagrid,
+  EditButton,
   FunctionField,
   List,
   Show,
@@ -48,7 +49,8 @@ export const QueueList = () => (
           r.authorName ? `${r.authorName} (${r.authorEmail})` : r.authorEmail || '—'
         }
       />
-      <DateField source="createdAt" label="Отправлена" showTime sortable={false} />
+      <DateField source="createdAt" label="Отправлена" showTime locales="ru-RU" sortable={false} />
+      <EditButton resource="places" label="Редактировать" />
       <FunctionField label="Действия" sortable={false} render={() => <ModerationButtons />} />
     </Datagrid>
   </List>

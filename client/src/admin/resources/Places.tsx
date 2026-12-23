@@ -1,4 +1,6 @@
+import type { PropsWithChildren } from 'react';
 import {
+  Create,
   DateField,
   Datagrid,
   DeleteButton,
@@ -14,9 +16,14 @@ import {
   TextField,
   TextInput,
   Toolbar,
+  maxValue,
+  minValue,
   required,
 } from 'react-admin';
-import { Chip, Stack } from '@mui/material';
+import { Box, Chip, Stack } from '@mui/material';
+import { Map, Placemark, YMaps } from '@pbe/react-yandex-maps';
+import { useFormContext, useWatch } from 'react-hook-form';
+import type { LatLon } from '../../lib/routing';
 import { AdminEmpty } from '../components/AdminEmpty';
 import { PlaceCardBody } from './PlaceCard';
 import { PlaceShowActions } from './PlaceActions';
@@ -31,6 +38,9 @@ const categoryNames: Record<string, string> = {
   other: 'Другое',
 };
 const categoryChoices = Object.entries(categoryNames).map(([id, name]) => ({ id, name }));
+
+const cityCenter: LatLon = [55.1644, 61.4065];
+const mapQuery = { apikey: import.meta.env.VITE_YANDEX_API_KEY || '', lang: 'ru_RU' as const };
 
 const statusNames: Record<string, string> = {
   pending: 'На проверке',
@@ -93,6 +103,8 @@ export const PlaceList = () => (
       <AdminEmpty
         title="Пользовательских меток пока нет"
         description="Когда жители города добавят новые культурные точки на карту, они появятся в этом списке."
+        canCreate
+        createLabel="Добавить метку"
       />
     }
   >
@@ -119,63 +131,153 @@ export const PlaceList = () => (
           />
         )}
       />
-      <DateField source="createdAt" label="Создана" showTime sortable={false} emptyText="—" />
-      <DateField source="moderatedAt" label="Проверена" showTime sortable={false} emptyText="—" />
+      <DateField source="createdAt" label="Создана" locales="ru-RU" showTime sortable={false} emptyText="—" />
+      <DateField source="moderatedAt" label="Проверена" locales="ru-RU" showTime sortable={false} emptyText="—" />
     </Datagrid>
   </List>
 );
 
+function PlaceLocationMap() {
+  const { setValue } = useFormContext();
+  const [lat, lon] = useWatch({ name: ['lat', 'lon'] });
+  const validLat = typeof lat === 'number' && Math.abs(lat) <= 90;
+  const validLon = typeof lon === 'number' && Math.abs(lon) <= 180;
+  const coords: LatLon | null = validLat && validLon ? [lat, lon] : null;
+
+  return (
+    <YMaps query={mapQuery}>
+      <Map
+        defaultState={{ center: coords ?? cityCenter, zoom: coords ? 16 : 12 }}
+        width="100%"
+        height="100%"
+        onClick={(event: ymaps.IEvent) => {
+          const point = event.get('coords') as LatLon | undefined;
+          if (!point) return;
+          setValue('lat', point[0], { shouldDirty: true, shouldValidate: true });
+          setValue('lon', point[1], { shouldDirty: true, shouldValidate: true });
+        }}
+      >
+        {coords && <Placemark geometry={coords} />}
+      </Map>
+    </YMaps>
+  );
+}
+
+const PlaceFields = () => (
+  <>
+    <TextInput source="title" label="Название" validate={required()} fullWidth />
+    <TextInput
+      source="shortTitle"
+      label="Короткое название (для карточки)"
+      validate={required()}
+      fullWidth
+    />
+    <TextInput source="address" label="Адрес" validate={required()} fullWidth />
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ width: '100%' }}>
+      <NumberInput
+        source="lat"
+        label="Широта"
+        validate={[required(), minValue(-90), maxValue(90)]}
+        step="any"
+        sx={{ flex: 1 }}
+      />
+      <NumberInput
+        source="lon"
+        label="Долгота"
+        validate={[required(), minValue(-180), maxValue(180)]}
+        step="any"
+        sx={{ flex: 1 }}
+      />
+      <SelectInput
+        source="category"
+        label="Категория"
+        choices={categoryChoices}
+        validate={required()}
+        sx={{ flex: 1 }}
+      />
+    </Stack>
+    <TextInput source="descriptionToday" label="Описание — «Сегодня»" multiline fullWidth minRows={3} />
+    <TextInput
+      source="descriptionHistory"
+      label="Описание — «Что было раньше»"
+      multiline
+      fullWidth
+      minRows={3}
+    />
+  </>
+);
+
+function PlaceFormLayout({ children }: PropsWithChildren) {
+  return (
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(380px, 500px) minmax(0, 1fr)' },
+        gap: 3,
+        width: '100%',
+        alignItems: 'start',
+      }}
+    >
+      <Stack sx={{ minWidth: 0 }}>{children}</Stack>
+      <Box
+        component="section"
+        aria-label="Карта места"
+        sx={{
+          height: { xs: 320, lg: 480 },
+          borderRadius: 2,
+          overflow: 'hidden',
+        }}
+      >
+        <PlaceLocationMap />
+      </Box>
+    </Box>
+  );
+}
+
+export const PlaceCreate = () => (
+  <Create title="Добавить метку на карту" redirect="list">
+    <SimpleForm
+      warnWhenUnsavedChanges
+      toolbar={
+        <Toolbar>
+          <SaveButton label="Опубликовать метку" />
+        </Toolbar>
+      }
+    >
+      <PlaceFormLayout>
+        <PlaceFields />
+      </PlaceFormLayout>
+    </SimpleForm>
+  </Create>
+);
+
 export const PlaceEdit = () => (
   <Edit title="Редактирование метки" mutationMode="pessimistic" redirect="list">
-    <SimpleForm warnWhenUnsavedChanges toolbar={<PlaceEditToolbar />} sx={{ maxWidth: 820 }}>
-      <TextInput source="title" label="Название" validate={required()} fullWidth />
-      <TextInput
-        source="shortTitle"
-        label="Короткое название (для карточки)"
-        validate={required()}
-        fullWidth
-      />
-      <TextInput source="address" label="Адрес" validate={required()} fullWidth />
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ width: '100%' }}>
-        <NumberInput source="lat" label="Широта" validate={required()} step={0.000001} sx={{ flex: 1 }} />
-        <NumberInput source="lon" label="Долгота" validate={required()} step={0.000001} sx={{ flex: 1 }} />
-        <SelectInput
-          source="category"
-          label="Категория"
-          choices={categoryChoices}
-          validate={required()}
-          sx={{ flex: 1 }}
-        />
-      </Stack>
-      <TextInput source="descriptionToday" label="Описание — «Сегодня»" multiline fullWidth minRows={3} />
-      <TextInput
-        source="descriptionHistory"
-        label="Описание — «Что было раньше»"
-        multiline
-        fullWidth
-        minRows={3}
-      />
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ width: '100%' }}>
-        <SelectInput
-          source="status"
-          label="Статус модерации"
-          choices={statusChoices}
-          sx={{ flex: 1 }}
-        />
+    <SimpleForm warnWhenUnsavedChanges toolbar={<PlaceEditToolbar />}>
+      <PlaceFormLayout>
+        <PlaceFields />
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ width: '100%' }}>
+          <SelectInput
+            source="status"
+            label="Статус модерации"
+            choices={statusChoices}
+            sx={{ flex: 1 }}
+          />
+          <TextInput
+            source="authorEmail"
+            label="Автор"
+            disabled
+            helperText="Владелец метки на сайте"
+            sx={{ flex: 1 }}
+          />
+        </Stack>
         <TextInput
-          source="authorEmail"
-          label="Автор"
-          disabled
-          helperText="Владелец метки на сайте"
-          sx={{ flex: 1 }}
+          source="rejectReason"
+          label="Причина отклонения"
+          fullWidth
+          helperText="Видна автору метки, если статус — «Отклонена»"
         />
-      </Stack>
-      <TextInput
-        source="rejectReason"
-        label="Причина отклонения"
-        fullWidth
-        helperText="Видна автору метки, если статус — «Отклонена»"
-      />
+      </PlaceFormLayout>
     </SimpleForm>
   </Edit>
 );
