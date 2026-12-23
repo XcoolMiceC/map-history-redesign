@@ -1,15 +1,29 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Compass, Heart, Landmark, Users } from 'lucide-react';
+import { ArrowRight, Compass, Heart, Landmark, Sparkles, Users } from 'lucide-react';
 import { api, type CulturalRouteDto } from '@/api';
 
 const AUDIENCES = [
   {
+    key: 'teens' as const,
+    title: 'Подросткам 14–17',
+    desc: 'Наука, VR, квесты, катки, бесплатные кружки, загородные поездки и билеты по Пушкинской карте.',
+    icon: Sparkles,
+    keywords: ['подрост', '14–17', '14-17', 'teens', 'пушкинск'],
+  },
+  {
+    key: 'seniors' as const,
+    title: 'Для старшего поколения',
+    desc: 'Музеи со льготами, театры, бесплатные курсы и клубы 55+, бассейны, термы и спокойные прогулки.',
+    icon: Landmark,
+    keywords: ['seniors', 'старш', 'пенсион', 'спокойн', '55+'],
+  },
+  {
     key: 'family' as const,
     title: 'Семьям с детьми',
-    desc: 'Интерактивные мероприятия, творческие мастерские, музеи с практическими занятиями и семейные события.',
+    desc: 'Семейные маршруты, праздники круглый год, творческие мастерские и прогулки по Челябинску.',
     icon: Users,
-    keywords: ['family', 'семь', 'дет', 'ребён', 'ребен'],
+    keywords: ['family', 'семь', 'дет', 'ребён', 'ребен', 'праздник'],
   },
   {
     key: 'couples' as const,
@@ -17,13 +31,6 @@ const AUDIENCES = [
     desc: 'Театр, выставки, концерты и культурные прогулки для атмосферного вечера в центре города.',
     icon: Heart,
     keywords: ['couples', 'двоих', 'пар', 'романт', 'вечер'],
-  },
-  {
-    key: 'seniors' as const,
-    title: 'Для старшего поколения',
-    desc: 'Музеи, экскурсии с гидом, камерные концерты и спокойные маршруты по историческому центру.',
-    icon: Landmark,
-    keywords: ['seniors', 'старш', 'спокойн', 'истор', 'экскурс'],
   },
   {
     key: 'solo' as const,
@@ -82,6 +89,7 @@ export function RoutesPage() {
   const navigate = useNavigate();
   const [routes, setRoutes] = useState<CulturalRouteDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedAudience, setSelectedAudience] = useState<string>('all');
   const [selectedSlug, setSelectedSlug] = useState<string>('');
 
   useEffect(() => {
@@ -92,19 +100,32 @@ export function RoutesPage() {
     });
   }, []);
 
-  const activeRoute = useMemo(
-    () => routes.find((r) => r.slug === selectedSlug) ?? routes[0],
-    [routes, selectedSlug],
-  );
-
-  // Match published routes to audience cards using Russian & Latin keywords
+  // Match all published routes belonging to each audience category
   const audienceRoutes = useMemo(
     () =>
-      AUDIENCES.map((a) => ({
-        ...a,
-        route: routes.find((r) => matchesAudience(r, a.keywords)),
-      })),
+      AUDIENCES.map((a) => {
+        const matched = routes.filter((r) => matchesAudience(r, a.keywords));
+        return {
+          ...a,
+          matched,
+          route: matched[0],
+        };
+      }),
     [routes],
+  );
+
+  const visibleRoutes = useMemo(() => {
+    if (selectedAudience === 'all') return routes;
+    const group = audienceRoutes.find((a) => a.key === selectedAudience);
+    return group && group.matched.length > 0 ? group.matched : routes;
+  }, [routes, audienceRoutes, selectedAudience]);
+
+  const activeRoute = useMemo(
+    () =>
+      visibleRoutes.find((r) => r.slug === selectedSlug) ??
+      routes.find((r) => r.slug === selectedSlug) ??
+      visibleRoutes[0],
+    [visibleRoutes, routes, selectedSlug],
   );
 
   const handleOpen = (route: CulturalRouteDto | undefined) => {
@@ -120,7 +141,7 @@ export function RoutesPage() {
         <header className="page-header">
           <h1 className="page-title">Культурные маршруты</h1>
           <p className="page-subtitle">
-            Готовые подборки мест и прогулок по Челябинску — выберите формат и откройте маршрут на
+            Готовые подборки мест и прогулок по Челябинску — выберите категорию и откройте маршрут на
             карте
           </p>
         </header>
@@ -145,27 +166,37 @@ export function RoutesPage() {
             <div className="route-categories-grid" role="group" aria-label="Категории маршрутов">
               {audienceRoutes.map((item) => {
                 const Icon = item.icon;
-                const route = item.route;
-                const active = route && activeRoute?.slug === route.slug;
+                const count = item.matched.length;
+                const active = selectedAudience === item.key;
                 return (
                   <button
                     key={item.key}
                     type="button"
-                    aria-pressed={!!active}
-                    onClick={() => route && setSelectedSlug(route.slug)}
-                    className={`route-category-card ${active ? 'is-active' : ''} ${!route ? 'opacity-50' : ''}`}
-                    disabled={!route}
+                    aria-pressed={active}
+                    onClick={() => {
+                      if (count === 0) return;
+                      if (active) {
+                        setSelectedAudience('all');
+                      } else {
+                        setSelectedAudience(item.key);
+                        setSelectedSlug(item.matched[0].slug);
+                      }
+                    }}
+                    className={`route-category-card ${active ? 'is-active' : ''} ${count === 0 ? 'opacity-50' : ''}`}
+                    disabled={count === 0}
                   >
-                    <span className="route-category-icon" aria-hidden="true">
-                      <Icon className="size-7" />
-                    </span>
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="route-category-icon" aria-hidden="true">
+                        <Icon className="size-7" />
+                      </span>
+                      {count > 0 && (
+                        <span className="rounded-full border border-border bg-background px-2.5 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground tabular-nums">
+                          {count} {count === 1 ? 'маршрут' : count < 5 ? 'маршрута' : 'маршрутов'}
+                        </span>
+                      )}
+                    </div>
                     <h2 className="route-category-title">{item.title}</h2>
-                    <p className="route-category-desc">
-                      {route
-                        ? route.description.slice(0, 120) +
-                          (route.description.length > 120 ? '…' : '')
-                        : item.desc}
-                    </p>
+                    <p className="route-category-desc">{item.desc}</p>
                   </button>
                 );
               })}
@@ -175,12 +206,16 @@ export function RoutesPage() {
               <div
                 className="mb-8 flex flex-wrap items-center gap-2"
                 role="group"
-                aria-label="Все опубликованные маршруты"
+                aria-label="Доступные маршруты"
               >
-                <span className="mr-1 font-mono text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                  Все маршруты:
-                </span>
-                {routes.map((r) => {
+                <button
+                  type="button"
+                  onClick={() => setSelectedAudience('all')}
+                  className={`filter-pill ${selectedAudience === 'all' ? 'active' : ''}`}
+                >
+                  Все маршруты ({routes.length})
+                </button>
+                {visibleRoutes.map((r) => {
                   const selected = activeRoute?.slug === r.slug;
                   return (
                     <button

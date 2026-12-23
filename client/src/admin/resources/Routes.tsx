@@ -54,6 +54,7 @@ const MAP_MODULES = YANDEX_MAPS_KEY
 const INITIAL_CENTER: LatLon = [55.1644, 61.4065];
 
 const AUDIENCE_PRESETS = [
+  'Подростки 14–17',
   'Семья с детьми',
   'Для двоих',
   'Для старшего поколения',
